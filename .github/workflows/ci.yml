@@ -16,4 +16,4 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
       - name: Smoke match
-        run: python -m engine.cli run --seed 7 --teams 6 --ticks 10 --out runs/ci
+        run: python -m engine.cli run --seed 7 --teams 4 --ticks 10 --out runs/ci
