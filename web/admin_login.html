@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>营垒鏖战 · 管理台登录</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.login-wrap {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(60% 60% at 50% 40%, #131c27 0%, #080c11 70%);
+}
+.login-card {
+  width: min(400px, 100%);
+  padding: 30px 30px 26px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+.login-card h2 { font-size: 16px; letter-spacing: 0.12em; color: var(--text); }
+.login-card p { margin: 8px 0 18px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.login-card label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.login-card input {
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  outline: none;
+}
+.login-card input:focus { border-color: var(--accent); }
+.login-card .btn { width: 100%; margin-top: 16px; height: 38px; }
+.login-msg { min-height: 18px; margin-top: 12px; font: 12px var(--mono); color: var(--danger); }
+.login-foot { margin-top: 14px; text-align: center; }
+.login-foot a { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">营</span>
+    <div class="brand-text">
+      <h1>营垒鏖战<span class="sep">·</span>管理台</h1>
+      <p>受限访问 · 需要管理口令</p>
+    </div>
+  </div>
+</header>
+<main class="login-wrap">
+  <form class="login-card" id="login-form">
+    <h2>管理口令</h2>
+    <p>此区域仅供管理员使用。口令由服务端环境变量 <code>YL_ADMIN_TOKEN</code> 提供，未配置时在服务端启动日志中打印。</p>
+    <label>口令<input id="login-token" type="password" autocomplete="current-password" placeholder="管理口令" required></label>
+    <button class="btn primary" type="submit" id="btn-login">登录</button>
+    <div class="login-msg" id="login-msg" role="status" aria-live="polite"></div>
+    <div class="login-foot"><a href="index.html">返回沙盘</a></div>
+  </form>
+</main>
+<script src="ui.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const form = $("login-form");
+  const input = $("login-token");
+  const button = $("btn-login");
+  const msg = $("login-msg");
+
+  input.focus();
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const token = input.value.trim();
+    if (!token) return;
+    button.disabled = true;
+    msg.textContent = "验证中…";
+    msg.style.color = "var(--muted)";
+    try {
+      const res = await window.YLUI.apiFetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        msg.textContent = "已登录，正在进入…";
+        location.href = "admin.html";
+      } else {
+        msg.style.color = "var(--danger)";
+        msg.textContent = data.hint || (res.status === 429 ? "尝试过于频繁，请稍后再试" : "口令错误");
+        input.select();
+      }
+    } catch (err) {
+      msg.style.color = "var(--danger)";
+      msg.textContent = "无法连接服务";
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>

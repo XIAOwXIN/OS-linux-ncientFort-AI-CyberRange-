@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# 对局产物与本地截图
+runs/
+.screenshots/
+.trae-html-share-packages/
+temp/
+
+# 凭据与本地密钥（绝不提交）
+agent-credentials.md
+*.env
+.env
+admin-token.txt
+*credentials*.md
+*secret*.txt
+
+# 编辑器与 IDE
+.vscode/
+.idea/
+.DS_Store
+.trae/

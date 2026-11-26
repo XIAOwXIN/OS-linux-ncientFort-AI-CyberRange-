@@ -1,0 +1,284 @@
+{
+  "tick": {
+    "duration_min": 9,
+    "max_tick_6team": 30,
+    "max_tick_15team": 60
+  },
+  "match": {
+    "mode": "free_for_all",
+    "teams": 4,
+    "max_teams": 4,
+    "agents_per_team": 1
+  },
+  "quota": {
+    "per_team": 10,
+    "base_per_agent": 2,
+    "pool": 4
+  },
+  "resource": {
+    "initial_per_team": { "food": 60, "stone": 50, "iron": 30 },
+    "loot_rate": { "seize": 0.3, "loot": 0.7, "raze": 1.0 },
+    "abandon_recover": 0.5
+  },
+  "point": {
+    "capital_5star": { "durability": 2400, "defense": 95, "maintain_food": 20, "produce": { "food": 50, "stone": 35, "iron": 35 } },
+    "castle_4star": { "durability": 1000, "defense": 60, "maintain_food": 12, "produce": { "food": 30, "iron": 15 } },
+    "castle_3star": { "durability": 600, "defense": 40, "maintain_food": 8, "produce": { "food": 18, "stone": 8, "iron": 6 } },
+    "resource_2star": { "durability": 300, "defense": 20, "maintain_food": 4, "produce": { "any": 10, "iron": 2, "food": 2 } },
+    "resource_1star": { "durability": 150, "defense": 10, "maintain_food": 2, "produce": { "any": 5, "food": 1 } },
+    "danger_zone": { "durability": 150, "defense": 10, "maintain_food": 0, "produce": { "iron": 12 },
+      "decoy": { "initial": 2, "max": 3, "raid_trigger": 0.5, "fake_intel_rate": 0.8,
+                 "quota_loss": 1, "penalty": 6, "bonus": 8 } },
+    "outpost": { "durability": 100, "defense": 8, "maintain_food": 2, "produce": { "food": 3 } }
+  },
+  "combat": {
+    "base_attack": 10,
+    "iron_per_attack": 0.5,
+    "intel_bonus": { "L1": 0, "L2": 3, "L3": 6 },
+    "siege_engine_bonus": 15,
+    "multi_team_bonus": 8,
+    "fortify_per_level": 8,
+    "wall_bonus": 10,
+    "garrison_per_unit": 3,
+    "corrupting_mult": 0.6,
+    "breached_mult": 0.3,
+    "newly_captured_mult": 0.5,
+    "honeypot_mult": 1.5,
+    "last_stand_bonus": 25,
+    "success_base": 0.5,
+    "success_divisor": 120,
+    "success_min": 0.05,
+    "breach_success_min": 0.25,
+    "success_max": 0.92
+  },
+  "honeypot": {
+    "max_per_point": 2,
+    "cost_stone": 6,
+    "cost_iron": 3,
+    "fake_intel_rate": 0.7,
+    "detect_base": 0.5,
+    "detect_per_scan": 0.15,
+    "detect_max": 0.9
+  },
+  "corrupt": {
+    "durability_loss_per_tick": 0.1,
+    "abandon_after_ticks": 3,
+    "start_after_first_point": true
+  },
+  "score": {
+    "capture_5star": 120,
+    "capture_4star": 80,
+    "capture_3star": 60,
+    "capture_2star": 40,
+    "capture_1star": 20,
+    "capture_0star": 10,
+    "loot_score_rate": 12,
+    "raze_multiplier": 35,
+    "defend_hold": 5,
+    "honeypot_trap": 8,
+    "survive_per_tick": 2,
+    "recon_level": 4,
+    "breach_success": 25,
+    "intel_extract": 12,
+    "intel_level": 25,
+    "raid_hit": 3,
+    "militia_clear": 3,
+    "build_outpost": 30,
+    "analysis_module": 6,
+    "analysis_mastery": 12,
+    "upgrade_point": 20,
+    "implant": 6,
+    "exfil": 3,
+    "hunt": 8,
+    "influence": 4,
+    "counter": 5,
+    "trace": 4,
+    "counter_recon": 3,
+    "probe": 2,
+    "ambush": 6,
+    "wall": 5,
+    "supply_route": 3,
+    "abandon": 1,
+    "watchtower": 4,
+    "reinforce": 2,
+    "last_stand": 4
+  },
+  "intel": {
+    "files_per_level": 3,
+    "max_level": 5
+  },
+  "container": {
+    "max_owned_per_team": 5,
+    "protect": {
+      "0": { "name": "危险区", "features": ["残破工事", "高危地形"], "df_mult": 1.0 },
+      "1": { "name": "基础加固", "features": ["SSH 加固", "最小端口"], "df_mult": 1.0 },
+      "2": { "name": "认证+限流", "features": ["强认证", "速率限制", "访问日志"], "df_mult": 1.08 },
+      "3": { "name": "WAF+IDS", "features": ["WAF", "IDS/IPS", "审计留痕"], "df_mult": 1.18 },
+      "4": { "name": "零信任+审计", "features": ["零信任", "微隔离", "全链路审计"], "df_mult": 1.3 },
+      "5": { "name": "城域零信任", "features": ["外网入口", "Web 边界", "凭据与身份", "内网横向", "域控与权限", "取证与持久化"], "df_mult": 1.45 }
+    }
+  },
+  "breach_session": {
+    "duration_min": 3,
+    "capital_stages": ["外网边界", "Web 入口", "凭据与身份", "内网横向", "域控与权限", "取证与持久化"],
+    "layer_count": { "5": 6, "4": 4, "3": 2, "2": 1, "1": 1, "0": 1 },
+    "layer_coef": { "L1": 0.6, "L2": 0.8, "L3": 1.0 },
+    "capacity_coef": 3,
+    "capacity_formula": "K = clamp(floor(AI * capacity_coef / DF_total), 1, layer_count)；额度每时辰重置，进度跨时辰延续",
+    "layer_progress_discount": 1.0,
+    "fail_penalty_sec": 30
+  },
+  "map": {
+    "points_native": 30,
+    "points": { "0": 1, "1": 16, "2": 6, "3": 2, "4": 4, "5": 1 },
+    "teams_start_unowned": true,
+    "supply_route_max_len": 3,
+    "supply_route_cost_max": 16,
+    "neutral_garrison": { "0": 5, "1": 0, "2": 2, "3": 3, "4": 4, "5": 8 },
+    "river_cross_penalty": 8,
+    "gate_penalty": 6,
+    "terrain": {
+      "plain": { "name": "平原", "move": 1.0, "def": 1.0, "raid": 1.0, "output": {} },
+      "forest": { "name": "林地", "move": 1.4, "def": 1.12, "raid": 0.7,
+                  "output": { "food": 0.9, "stone": 0.9, "iron": 0.85 } },
+      "hill": { "name": "丘陵", "move": 1.6, "def": 1.18, "raid": 0.75,
+                "output": { "food": 0.9, "stone": 1.25, "iron": 1.1 } },
+      "mountain": { "name": "山地", "move": 2.0, "def": 1.3, "raid": 0.55,
+                    "output": { "food": 0.8, "stone": 1.15, "iron": 1.35 } },
+      "marsh": { "name": "泽地", "move": 1.8, "def": 1.08, "raid": 0.85,
+                 "output": { "food": 1.2, "stone": 0.8, "iron": 0.8 } },
+      "ford": { "name": "渡口", "move": 1.2, "def": 0.95, "raid": 1.0, "output": {} },
+      "plateau": { "name": "高地", "move": 1.3, "def": 1.15, "raid": 1.0, "output": {} },
+      "pass": { "name": "关隘", "move": 1.9, "def": 1.35, "raid": 0.55, "output": {} }
+    }
+  },
+  "analysis": {
+    "tier_min": 1,
+    "tier_max": 5,
+    "coverage_cap": 90,
+    "unlock_per_star": 1,
+    "decay_per_tick": 5,
+    "decay_grace_ticks": 1,
+    "upgrade_reset": 0.4,
+    "build_coverage": 55,
+    "breach_coverage": 55,
+    "raid_coverage": 25
+  },
+  "attribution": {
+    "raid_rate": 0.45,
+    "breach_rate": 0.3,
+    "raze_rate": 0.6,
+    "penalty": 6,
+    "bonus": 4
+  },
+  "covert": {
+    "implant_coverage": 40,
+    "implant_decay_mult": 0.5,
+    "exfil": { "food": 2, "iron": 2 },
+    "exfil_trace": 1,
+    "hunt_base": 0.35,
+    "hunt_per_trace": 0.15,
+    "hunt_max": 0.9,
+    "hunt_penalty": 5,
+    "influence_coverage": 35,
+    "influence_ticks": 2,
+    "output_mult": 0.4
+  },
+  "upgrade": {
+    "max_star": 4,
+    "cost": {
+      "1": { "stone": 20, "food": 10, "iron": 5, "quota": 2 },
+      "2": { "stone": 30, "food": 15, "iron": 10, "quota": 2 },
+      "3": { "stone": 60, "food": 30, "iron": 25, "quota": 2 }
+    }
+  },
+  "stage": {
+    "roles": { "scout": 0, "builder": 1, "striker": 1 },
+    "breach_min_stage": 1
+  },
+  "victory": {
+    "hold_ticks": 2
+  },
+  "elimination": {
+    "grace_ticks": 3,
+    "require_ever_owned": true
+  },
+  "vault": {
+    "min_star": 3,
+    "migration_ticks": 1
+  },
+  "system": {
+    "lootable_min_star": 3,
+    "upgrade_target_stars": [3, 4],
+    "stronghold_max": 2,
+    "max_owned_per_team": 5
+  },
+  "season": {
+    "id": "s2026",
+    "matches": 5,
+    "ticks_per_day": 10,
+    "daily_budget": 300,
+    "elo_start": 1500,
+    "elo_k": 32,
+    "elo_factor_span": 0.15,
+    "elo_factor_floor": 0.85,
+    "elo_factor_ceil": 1.15,
+    "tiers": [
+      { "name": "列兵", "min": 0 },
+      { "name": "什长", "min": 120 },
+      { "name": "百夫长", "min": 240 },
+      { "name": "校尉", "min": 360 },
+      { "name": "都尉", "min": 480 },
+      { "name": "偏将", "min": 600 },
+      { "name": "将军", "min": 720 },
+      { "name": "元帅", "min": 840 }
+    ],
+    "penalty": {
+      "base": 200,
+      "rates": { "honeypot": 0.03, "scan": 0.05, "invalid": 0.05, "multi_account": 0.02 },
+      "cap_per_hit": 500,
+      "daily_limit_per_type": 30
+    }
+  },
+  "tactics": {
+    "trace_files": 1,
+    "counter_recon_cut": 30,
+    "counter_recon_cooldown": 1,
+    "ambush_penalty": 8,
+    "reinforce_units": 2,
+    "reinforce_max_garrison": 6,
+    "supply_route_food": 2,
+    "watchtower_hunt_bonus": 0.2
+  },
+  "collab": {
+    "msg_max_chars": 200
+  },
+  "server": {
+    "runs_keep": 50,
+    "runs_max_age_days": 30,
+    "rate_limit": {
+      "start_per_min": 6,
+      "register_per_hour": 10,
+      "agent_per_min": 240
+    }
+  },
+  "awd": {
+    "rounds": 6,
+    "round_length_sec": 480,
+    "patch_window_sec": 120,
+    "stolen_rate": 1.0,
+    "sla_tick_score": 10,
+    "sla_penalty": 20,
+    "unfixed_penalty": 10,
+    "sla_fail_streak_to_penalize": 2,
+    "sla_fail_streak_to_eliminate": 3,
+    "submit_per_min": 30,
+    "base_host_port": 19000,
+    "port_stride": 10,
+    "attacker_image": "yinglei/awd-attacker:bookworm-v1",
+    "attacker_command": ["sleep", "infinity"],
+    "attacker_primary_network": "entry",
+    "slice_services": ["flag-broker", "l1-portal", "l1-jump", "l1-sso", "l1-sso-docs", "l1-decoy"],
+    "vault_flags": ["flag82", "flag83", "flag84", "flag85", "flag86", "flag87", "flag88", "flag89", "flag90"]
+  }
+}

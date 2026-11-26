@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>营垒鏖战 · 选手控制台</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="player.css">
+</head>
+<body class="player-body">
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">营</span>
+    <div class="brand-text">
+      <h1>营垒鏖战<span class="sep">·</span>选手控制台</h1>
+      <p>认领 · 作战书 · 角色额度 · 技能与异步挑战</p>
+    </div>
+  </div>
+  <div class="match-bar">
+    <span class="live-pill" id="conn-pill"><i></i><span id="conn-text">未连接</span></span>
+    <span class="live-pill" id="tick-pill"><span id="tick-text">时辰 —</span></span>
+    <a class="btn" href="index.html">沙盘</a>
+  </div>
+</header>
+
+<main class="player-wrap">
+  <section class="panel admin-wide">
+    <div class="panel-head">
+      <div>
+        <h2>接入凭证</h2>
+        <p class="panel-subtitle">api_token 用于读取身份与战场状态；api_secret 仅在当前页面内存中用于 HMAC 签名，刷新即失效。</p>
+      </div>
+      <div class="player-actions">
+        <label>api_token<input id="player-token" type="password" autocomplete="off" placeholder="注册返回的 api_token"></label>
+        <label>api_secret<input id="player-secret" type="password" autocomplete="off" placeholder="签名用，仅内存"></label>
+        <button class="btn primary" id="btn-connect">连接</button>
+        <button class="btn" id="btn-refresh">刷新</button>
+        <button class="btn" id="btn-forfeit">弃赛</button>
+      </div>
+    </div>
+    <div class="admin-msg" id="player-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>我的身份</h2><span class="k" id="me-team">—</span></div>
+    <div class="player-identity" id="player-identity">
+      <p class="admin-empty">填入 api_token 后点击「连接」。</p>
+    </div>
+  </section>
+
+  <section class="panel admin-wide awd-panel">
+    <div class="panel-head"><div><h2>AWD 攻防面板</h2><p class="panel-subtitle">轮次、个人得分和可攻击层级来自服务端；flag 由 Agent 自行打靶取得并签名提交，页面不提供人工入口。</p></div><button class="btn" id="btn-awd-refresh">刷新 AWD</button></div>
+    <div class="agent-metrics" id="player-awd-metrics"><div class="playbook-stat"><span>轮次</span><b>—</b></div><div class="playbook-stat"><span>状态</span><b>—</b></div><div class="playbook-stat"><span>个人得分</span><b>—</b></div><div class="playbook-stat"><span>可攻击层</span><b>—</b></div><div class="playbook-stat"><span>夺旗/提交</span><b>—</b></div></div>
+    <div class="admin-msg" id="awd-player-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>本队状态</h2><span class="k" id="team-name">—</span></div>
+    <div class="player-team" id="player-team">
+      <p class="admin-empty">尚未读取对局状态。</p>
+    </div>
+  </section>
+
+  <section class="panel admin-wide">
+    <div class="panel-head">
+      <div>
+        <h2>作战书</h2>
+        <p class="panel-subtitle">review 模式下管理员审核并冻结后，才允许行动与推进时辰。</p>
+      </div>
+      <div class="player-actions">
+        <label>对局 ID<input id="player-match" placeholder="agent_..." autocomplete="off"></label>
+        <button class="btn" id="btn-playbook">读取</button>
+      </div>
+    </div>
+    <div class="player-playbook" id="player-playbook">
+      <p class="admin-empty">读取身份后可查看当前作战书版本。</p>
+    </div>
+    <label class="player-submit">作战书正文（≤2000 字，提交后进入待审核）<textarea id="player-playbook-content" rows="4" placeholder="写明你的开局节奏、侦察与攻坚计划"></textarea></label>
+    <div class="player-actions">
+      <button class="btn primary" id="btn-submit-playbook">提交作战书</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>队内短讯</h2>
+        <p class="panel-subtitle">零配额，每队每时辰一条，短讯进入对局叙事；其他技能请走异步挑战。</p>
+      </div>
+    </div>
+    <div class="player-form">
+      <label>本次出手角色<select id="action-role">
+        <option value="scout">斥候（scout）</option>
+        <option value="builder">司工（builder）</option>
+        <option value="striker">锐士（striker）</option>
+      </select></label>
+      <label>短讯内容<input id="action-text" placeholder="队内短讯内容" autocomplete="off"></label>
+      <button class="btn primary" id="btn-action">发送短讯</button>
+    </div>
+    <div class="admin-msg" id="action-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>异步挑战</h2>
+        <p class="panel-subtitle">预留 → 绑定挑战实例 → 启动 → 轮询结果；配额按预留扣减，失败可取消退回。</p>
+      </div>
+    </div>
+    <div class="player-form">
+      <label>技能<select id="challenge-skill" aria-describedby="challenge-skill-description"></select></label>
+      <p class="panel-subtitle" id="challenge-skill-description" aria-live="polite">暂无技能说明。</p>
+      <label>本次出手角色<select id="challenge-role">
+        <option value="scout">斥候（scout）</option>
+        <option value="builder">司工（builder）</option>
+        <option value="striker">锐士（striker）</option>
+      </select></label>
+      <label>目标据点<input id="challenge-point" placeholder="p12" autocomplete="off"></label>
+      <label>挑战实例<select id="challenge-catalog"><option value="">（无目录，可不绑定）</option></select></label>
+      <button class="btn primary" id="btn-reserve">预留</button>
+    </div>
+    <div class="player-challenge" id="player-challenge">
+      <p class="admin-empty">尚未预留挑战。</p>
+    </div>
+    <div class="player-actions">
+      <button class="btn" id="btn-bind" disabled>绑定实例</button>
+      <button class="btn" id="btn-start" disabled>启动</button>
+      <button class="btn" id="btn-poll" disabled>轮询结果</button>
+      <button class="btn" id="btn-cancel" disabled>取消退回</button>
+    </div>
+    <div class="admin-msg" id="challenge-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel admin-wide">
+    <div class="panel-head"><h2>本队预留与异步结果</h2><span class="k" id="reservation-count">0 条</span></div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>attempt</th><th>状态</th><th>成本</th><th>已扣</th><th>时辰</th></tr></thead>
+        <tbody id="reservations-body"><tr><td colspan="5" class="admin-empty">连接后显示。</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel admin-wide">
+    <div class="panel-head"><h2>最近事件</h2><span class="k" id="event-count">0 条</span></div>
+    <div class="player-events" id="player-events"><p class="admin-empty">连接后显示本队相关事件。</p></div>
+  </section>
+</main>
+
+<script src="ui.js"></script>
+<script src="player.js"></script>
+</body>
+</html>

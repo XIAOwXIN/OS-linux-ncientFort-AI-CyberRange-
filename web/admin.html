@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>营垒鏖战 · 管理台</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-body">
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">营</span>
+    <div class="brand-text">
+      <h1>营垒鏖战<span class="sep">·</span>管理台</h1>
+      <p>对局编排 · 运行态概览 · 事件审计</p>
+    </div>
+  </div>
+  <div class="match-bar">
+    <span class="live-pill" id="health-pill"><i></i><span id="health-text">检查服务中</span></span>
+    <span class="live-pill" id="current-pill"><span id="current-text">当前对局 —</span></span>
+    <a class="btn" href="index.html">选手沙盘</a>
+    <button class="btn" id="btn-logout" title="退出管理台登录">退出</button>
+  </div>
+</header>
+
+<main class="admin-wrap">
+  <section class="panel admin-card admin-wide agent-panel">
+    <div class="panel-head">
+      <div>
+        <h2>Agent 对局</h2>
+        <p class="panel-subtitle">四队四 Agent：创建对局 → 四队认领与模型自证 → 作战书冻结 → 推进时辰。</p>
+      </div>
+      <div class="agent-actions">
+        <label>种子（留空随机）<input id="agent-seed" type="number" min="0" max="999999" placeholder="随机"></label>
+        <label>作战书模式<select id="agent-playbook-mode">
+          <option value="disabled">disabled（免审核）</option>
+          <option value="review">review（需审核冻结）</option>
+        </select></label>
+        <button class="btn primary" id="btn-agent-start">创建 Agent 对局</button>
+        <button class="btn" id="btn-agent-status">刷新就绪态</button>
+        <button class="btn" id="btn-agent-tick" disabled>推进时辰</button>
+      </div>
+    </div>
+    <div class="agent-metrics" id="agent-metrics">
+      <div class="playbook-stat"><span>对局</span><b>—</b></div>
+      <div class="playbook-stat"><span>已认领</span><b>—</b></div>
+      <div class="playbook-stat"><span>已自证</span><b>—</b></div>
+      <div class="playbook-stat"><span>就绪队伍</span><b>—</b></div>
+      <div class="playbook-stat"><span>当前时辰</span><b>—</b></div>
+      <div class="playbook-stat"><span>作战书阶段</span><b>—</b></div>
+    </div>
+    <div class="agent-teams" id="agent-teams">
+      <p class="admin-empty">尚无 Agent 对局，先点击「创建 Agent 对局」。</p>
+    </div>
+    <div class="agent-blockers" id="agent-blockers"></div>
+    <div class="admin-msg" id="agent-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel admin-card admin-wide awd-panel">
+    <div class="panel-head">
+      <div><h2>AWD 轮次控制</h2><p class="panel-subtitle">轮换全部靶场 flag，并刷新当前排名。推进不可逆，请确认所有队伍已完成本轮操作。</p></div>
+      <div class="agent-actions"><button class="btn" id="btn-awd-refresh">刷新状态</button><button class="btn primary" id="btn-awd-advance">推进下一轮</button></div>    </div>
+    <div class="agent-metrics" id="awd-metrics"><div class="playbook-stat"><span>轮次</span><b>—</b></div><div class="playbook-stat"><span>状态</span><b>—</b></div><div class="playbook-stat"><span>队伍</span><b>—</b></div><div class="playbook-stat"><span>夺旗事件</span><b>—</b></div><div class="playbook-stat"><span>提交次数</span><b>—</b></div></div>
+    <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>排名</th><th>队伍</th><th>得分</th></tr></thead><tbody id="awd-ranking"><tr><td colspan="3" class="admin-empty">加载中…</td></tr></tbody></table></div>
+    <div class="admin-msg" id="awd-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel admin-card">
+    <div class="panel-head"><h2>Bot 回归对局</h2><span class="k" id="cfg-hash">配置 —</span></div>
+    <form class="admin-form" id="start-form">
+      <label>种子（留空随机）<input type="number" name="seed" min="0" max="999999" placeholder="随机"></label>
+      <label>队伍数<input type="number" name="teams" min="2" max="4" value="4"></label>
+      <label>时辰上限<input type="number" name="ticks" min="1" max="120" value="30"></label>
+      <label>回放节奏（秒/时辰）<input type="number" name="pace" min="0" max="3" step="0.1" value="0.2"></label>
+      <button class="btn" type="submit" id="btn-start">跑一局 Bot 回归</button>
+    </form>
+    <p class="admin-hint">仅用于引擎回归与演示，由后端线程自动跑完，<b>不能</b>替代真实 Agent 对抗验收。</p>
+    <div class="admin-msg" id="start-msg"></div>
+  </section>
+
+  <section class="panel admin-card">
+    <div class="panel-head">
+      <h2>对局列表</h2>
+      <button class="btn" id="btn-refresh">刷新</button>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>对局</th><th>种子</th><th>队伍</th><th>时辰</th><th>状态</th><th>digest</th><th></th></tr></thead>
+        <tbody id="runs-body"><tr><td colspan="7" class="admin-empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel admin-card admin-wide">
+    <div class="panel-head">
+      <h2>赛季榜</h2>
+      <span class="k">Elo 跨场累计 · 5 场均值</span>
+    </div>
+    <div class="admin-summary" id="season">
+      <p class="admin-empty">加载中…</p>
+    </div>
+  </section>
+
+  <section class="panel admin-card admin-wide playbook-panel">
+    <div class="panel-head">
+      <div><h2>作战书审核</h2><p class="panel-subtitle">审核通过后冻结版本，review 模式才允许 Agent 进入行动阶段。</p></div>
+      <div class="playbook-actions"><label>对局 ID<input id="playbook-match" placeholder="matchId / agent_..." autocomplete="off"></label><button class="btn" id="btn-playbooks">读取</button><button class="btn primary" id="btn-freeze-playbooks" disabled>冻结审核通过版本</button></div>
+    </div>
+    <div class="playbook-stats" id="playbook-stats">
+      <div class="playbook-stat"><span>队伍版本</span><b>—</b></div>
+      <div class="playbook-stat"><span>待审核</span><b>—</b></div>
+      <div class="playbook-stat"><span>已通过</span><b>—</b></div>
+      <div class="playbook-stat"><span>已驳回</span><b>—</b></div>
+      <div class="playbook-stat"><span>已冻结</span><b>—</b></div>
+    </div>
+    <div class="playbook-layout">
+      <div class="admin-table-wrap playbook-list-wrap"><table class="admin-table"><thead><tr><th>队伍</th><th>版本</th><th>状态</th><th>摘要</th><th></th></tr></thead><tbody id="playbooks-body"><tr><td colspan="5" class="admin-empty">输入对局 ID 后读取。</td></tr></tbody></table></div>
+      <aside class="playbook-detail" id="playbook-detail"><div class="detail-empty">选择作战书查看正文</div></aside>
+    </div>
+    <div class="admin-msg" id="playbook-msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel admin-card admin-wide">
+    <div class="panel-head">
+      <h2>运行态概览</h2>
+      <span class="k" id="summary-name">未选择对局</span>
+    </div>
+    <div class="admin-summary" id="summary">
+      <p class="admin-empty">点击上方对局的「概览」查看统计。</p>
+    </div>
+  </section>
+</main>
+
+<script src="ui.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

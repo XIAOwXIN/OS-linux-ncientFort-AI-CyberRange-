@@ -1,0 +1,12 @@
+[project]
+name = "yinglei-sandbox"
+version = "0.1.0"
+description = "营垒鏖战 · 多人信息不对称战场沙盘"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]
+
+[tool.setuptools]
+packages = ["engine"]

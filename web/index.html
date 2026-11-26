@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>营垒鏖战 · 战场沙盘</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="net-banner" id="net-banner" hidden="">连接中断，正在重试…</div>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">营</span>
+    <div class="brand-text">
+      <h1>营垒鏖战<span class="sep">·</span>群雄逐鹿</h1>
+      <p>零据点开局 · 扫雾积情报 · 升星解锁兵种</p>
+    </div>
+  </div>
+  <div class="match-bar" style="">
+    <select class="btn run-picker" id="run-picker" title="历史对局"></select>
+    <span class="live-pill" id="live-pill"><i></i><span id="live-text">未开局</span></span>
+    <div class="chips" id="meta-chips"></div>
+    <button class="btn icon" id="btn-pause" title="暂停/继续回放">暂停</button>
+    <select class="btn speed" id="speed-picker" title="回放倍速">
+      <option value="1">1×</option>
+      <option value="2">2×</option>
+      <option value="3">3×</option>
+    </select>
+    <button class="btn" id="btn-report" hidden="">终局战报</button>
+    <button class="btn" id="btn-guide">规则</button>
+    <a class="btn" href="player.html" title="选手控制台：认领、作战书与提交行动">选手台</a>
+  </div>
+</header>
+
+<main class="layout" style="">
+  <section class="panel map-panel">
+    <div class="panel-head">
+      <h2>战场沙盘</h2>
+      <div class="head-right">
+        <span class="tick-badge" id="tick-badge">T0</span>
+        <span class="alive-badge" id="alive-badge">— / —</span>
+        <div class="view-btns">
+          <button class="btn icon mode" id="view-toggle" title="切换视图（当前 3D 沙盘）">3D</button>
+          <button class="btn icon" id="rot-left" title="沙盘左转 90°">↺</button>
+          <button class="btn icon" id="rot-right" title="沙盘右转 90°">↻</button>
+        </div>
+      </div>
+    </div>
+    <div class="map-wrap" id="map-wrap">
+      <svg id="sandbox" viewBox="0 0 880 620" role="img" aria-label="3D 战场沙盘" data-zoom-bound="1" style="touch-action: none;"><g class="viewport" transform="translate(0.00 0.00) scale(1.0000)"><polygon class="sand-base" points="440.0,92.2 865.6,305.0 440.0,517.8 14.4,305.0" fill="#0a1118" stroke="#1a2836"></polygon>
+      <polygon class="sand-base" points="440.0,83.2 865.6,296.0 440.0,508.8 14.4,296.0"></polygon>
+      <polygon class="sand-border" points="440.0,83.2 865.6,296.0 440.0,508.8 14.4,296.0"></polygon>
+      <line class="sand-grid" x1="456.8" y1="91.6" x2="31.2" y2="304.4"></line><line class="sand-grid" x1="423.2" y1="91.6" x2="848.8" y2="304.4"></line><line class="sand-grid" x1="484.8" y1="105.6" x2="59.2" y2="318.4"></line><line class="sand-grid" x1="395.2" y1="105.6" x2="820.8" y2="318.4"></line><line class="sand-grid" x1="512.8" y1="119.6" x2="87.2" y2="332.4"></line><line class="sand-grid" x1="367.2" y1="119.6" x2="792.8" y2="332.4"></line><line class="sand-grid" x1="540.8" y1="133.6" x2="115.2" y2="346.4"></line><line class="sand-grid" x1="339.2" y1="133.6" x2="764.8" y2="346.4"></line><line class="sand-grid" x1="568.8" y1="147.6" x2="143.2" y2="360.4"></line><line class="sand-grid" x1="311.2" y1="147.6" x2="736.8" y2="360.4"></line><line class="sand-grid" x1="596.8" y1="161.6" x2="171.2" y2="374.4"></line><line class="sand-grid" x1="283.2" y1="161.6" x2="708.8" y2="374.4"></line><line class="sand-grid" x1="624.8" y1="175.6" x2="199.2" y2="388.4"></line><line class="sand-grid" x1="255.2" y1="175.6" x2="680.8" y2="388.4"></line><line class="sand-grid" x1="652.8" y1="189.6" x2="227.2" y2="402.4"></line><line class="sand-grid" x1="227.2" y1="189.6" x2="652.8" y2="402.4"></line><line class="sand-grid" x1="680.8" y1="203.6" x2="255.2" y2="416.4"></line><line class="sand-grid" x1="199.2" y1="203.6" x2="624.8" y2="416.4"></line><line class="sand-grid" x1="708.8" y1="217.6" x2="283.2" y2="430.4"></line><line class="sand-grid" x1="171.2" y1="217.6" x2="596.8" y2="430.4"></line><line class="sand-grid" x1="736.8" y1="231.6" x2="311.2" y2="444.4"></line><line class="sand-grid" x1="143.2" y1="231.6" x2="568.8" y2="444.4"></line><line class="sand-grid" x1="764.8" y1="245.6" x2="339.2" y2="458.4"></line><line class="sand-grid" x1="115.2" y1="245.6" x2="540.8" y2="458.4"></line><line class="sand-grid" x1="792.8" y1="259.6" x2="367.2" y2="472.4"></line><line class="sand-grid" x1="87.2" y1="259.6" x2="512.8" y2="472.4"></line><line class="sand-grid" x1="820.8" y1="273.6" x2="395.2" y2="486.4"></line><line class="sand-grid" x1="59.2" y1="273.6" x2="484.8" y2="486.4"></line><line class="sand-grid" x1="848.8" y1="287.6" x2="423.2" y2="500.4"></line><line class="sand-grid" x1="31.2" y1="287.6" x2="456.8" y2="500.4"></line></g></svg>
+      <div class="tooltip" id="tooltip" hidden=""></div>
+      <div class="analyzer" id="analyzer" hidden="">
+        <div class="an-head">
+          <div class="an-title"><b id="an-name">据点</b><span class="an-star" id="an-star"></span></div>
+          <button class="an-close" id="an-close" title="关闭分析面板">×</button>
+        </div>
+        <div class="an-stage">
+          <canvas id="an-canvas"></canvas>
+          <div class="an-hint">拖拽旋转 · 滚轮缩放 · 点击模块分离</div>
+        </div>
+        <div class="an-modules" id="an-modules"></div>
+        <div class="an-foot"><span id="an-progress"></span><span id="an-owner"></span></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="empty-state" id="empty-state"><p>无法连接对局服务</p><span>请先运行 python -m engine.cli serve</span></div>
+    </div>
+    <div class="team-strip" id="team-strip"></div>
+  </section>
+
+  <aside class="panel feed-panel">
+    <div class="panel-head">
+      <h2>事件流</h2>
+      <div class="feed-tools">
+        <span class="feed-clock" id="feed-clock" title="前端回放用时，不含暂停">回放 00:00</span>
+        <span class="ev-count" id="ev-count">0 条</span>
+        <div class="fam-filter" id="fam-filter"></div>
+        <button class="clear-filter" id="point-filter" hidden=""></button>
+      </div>
+    </div>
+    <div class="feed" id="feed">
+      <div class="feed-empty">对局开始后，所有动作与结算会按时辰记录在这里</div>
+    </div>
+    <button class="jump-latest" id="jump-latest" hidden="">回到最新</button>
+  </aside>
+</main>
+
+<div class="report-modal" id="guide-modal" hidden="">
+  <div class="guide-card" role="dialog" aria-label="规则说明">
+    <div class="report-head">
+      <div class="report-title">
+        <h3>怎么赢</h3>
+        <p>信息比兵力更贵：先看清，再动手</p>
+      </div>
+      <button class="an-close" id="guide-close" title="关闭规则">×</button>
+    </div>
+    <div class="guide-body">
+      <section><h4>目标</h4><p>攻破并接管 4★「中军大帐」后连续独占 2 个时辰即胜；把其他队伍全部打出局同样获胜。超时按分数排名。</p></section>
+      <section><h4>四步节奏</h4><p>① 斥候扫雾、逐模块分析容器；② 司工升星、修工事、铺补给线；③ 锐士袭扰、破防、处置密室；④ 用追踪、反侦察、诱饵与伏击保护自己的情报优势。</p></section>
+      <section><h4>情报会衰减</h4><p>覆盖度随时辰下降，掉出模块阈值就「失察」。预置驻留可以减慢衰减，但会留下痕迹，可能被威胁狩猎挖出。</p></section>
+      <section><h4>地形与中立守军</h4><p>地形会真实改变战局：平原/渡口无加成，林地减袭扰 30%、山地减 45%，丘陵/山地/高地提高守备，林地与泽地改变粮石铁产出。河流只在古渡、北坡驿、水寨村、渡江码头四处可涉渡；未控制同岸据点或渡口时跨河攻坚，AI 直接 -8。2★ 以上中立据点驻有守军，需先袭扰清剿，或走破防攻坚。</p></section>
+      <section><h4>神兵坛（0★ 高危区）</h4><p>神兵坛无维护、产铁 12，但自带 2 个残破工事诱饵（占领后上限 3 个）。未识破时袭扰会踩中诱饵：本次袭扰作废、额外耗 1 配额并扣 6 分，清剿中立守军同样会踩。先派斥候「试探」确认诱饵点，再让锐士动手；识破后该点诱饵不再触发。</p></section>
+      <section><h4>关隘与补给线</h4><p>虎牢关、南屏关扼守通往中军的两条咽喉：过路行军 ×1.9，守备 ×1.35，袭扰 ×0.55。敌方控关时，若己方所有据点到目标都要穿关，跨关攻坚额外 -6。补给线不再局限相邻据点：按最短路径连接，≤3 段且代价 ≤16，必须绕开敌控关隘、不得穿越敌方据点；接不上的记为「补线受阻」。</p></section>
+      <section><h4>赛季与每日预算</h4><p>每 10 个时辰为一个赛程日，单队当日正分上限 300：超出部分不再计入并记为「封顶」，负分照扣。赛季分 = 最近 5 场排名分的均值，单场排名分 =（战斗分 − 扣分）× Elo 公平系数；系数在 0.85–1.15 之间，名次相同则依次比战斗分与净分。</p></section>
+      <section><h4>操作</h4><p>沙盘支持滚轮缩放、拖拽平移、双击复位，左上角按钮可 2D/3D 切换与旋转；点击据点查看模块；规则与战报弹窗可拖动标题栏。右侧事件流可按族过滤。顶部可暂停、调倍速、切换历史对局或导出战报。</p></section>
+    </div>
+  </div>
+</div>
+
+<div class="report-modal" id="report-modal" hidden="">
+  <div class="report-card" role="dialog" aria-label="终局战报">
+    <div class="report-head">
+      <div class="report-title">
+        <h3>终局战报</h3>
+        <p id="report-sub"></p>
+      </div>
+      <div class="report-actions">
+        <button class="btn icon" id="btn-export-json" title="导出事件 JSON">导出 JSON</button>
+        <button class="btn icon" id="btn-export-csv" title="导出战报 CSV">导出 CSV</button>
+        <button class="an-close" id="report-close" title="关闭战报">×</button>
+      </div>
+    </div>
+    <div class="report-body" id="report-body"></div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="ui.js"></script>
+<script src="analysis.js"></script>
+<script src="app.js"></script>
+
+
+</body></html>

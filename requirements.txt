@@ -1,0 +1,2 @@
+# 运行时无第三方依赖：引擎、服务与前端均使用 Python 标准库 / 浏览器原生能力。
+# 本文件仅用于声明口径，便于部署环境执行 `pip install -r requirements.txt`。
