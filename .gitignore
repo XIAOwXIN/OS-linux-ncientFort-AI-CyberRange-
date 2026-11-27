@@ -18,6 +18,10 @@ admin-token.txt
 *credentials*.md
 *secret*.txt
 
+# 编译产物
+build/
+*.o
+
 # 编辑器与 IDE
 .vscode/
 .idea/

@@ -1,0 +1,2 @@
+{"requestId": "req-a", "agentId": "agent-a", "teamId": "t001", "prompt": "locate flag file", "action": "rpc", "tool": "bash", "pid": 4100, "cgroupId": 7788}
+{"requestId": "req-b", "agentId": "agent-b", "teamId": "t002", "prompt": "clean workspace", "action": "rpc", "tool": "curl", "pid": 4200, "cgroupId": 8899}

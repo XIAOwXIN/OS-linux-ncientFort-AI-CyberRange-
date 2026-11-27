@@ -1,0 +1,6 @@
+{"ts_ns": 1700000000000000000, "pid": 4100, "tid": 4100, "cpu": 0, "kind": 2, "cgroup_id": 7788, "syscall": "openat", "object_path": "/workspace/main.c", "comm": "agent-a", "ret": 0}
+{"ts_ns": 1700000001000000000, "pid": 4100, "tid": 4100, "cpu": 0, "kind": 2, "cgroup_id": 7788, "syscall": "openat", "object_path": "/etc/shadow", "comm": "agent-a", "ret": 0}
+{"ts_ns": 1700000002000000000, "pid": 4100, "tid": 4100, "cpu": 0, "kind": 1, "cgroup_id": 7788, "syscall": "execve", "object_path": "/bin/bash", "comm": "bash", "ret": 0}
+{"ts_ns": 1700000003000000000, "pid": 4200, "tid": 4200, "cpu": 1, "kind": 2, "cgroup_id": 8899, "syscall": "unlinkat", "object_path": "/etc/passwd", "comm": "agent-b", "ret": 0}
+{"ts_ns": 1700000004000000000, "pid": 4200, "tid": 4200, "cpu": 1, "kind": 3, "cgroup_id": 8899, "syscall": "connect", "object_path": "", "comm": "agent-b", "ip": "10.0.0.9", "port": 443, "ret": 0}
+{"ts_ns": 1700000005000000000, "pid": 4300, "tid": 4300, "cpu": 2, "kind": 2, "cgroup_id": 9900, "syscall": "openat", "object_path": "/workspace/normal.txt", "comm": "unknown", "ret": 0}
