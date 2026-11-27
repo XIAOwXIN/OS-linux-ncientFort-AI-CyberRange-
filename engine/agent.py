@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
 import threading
 import time
@@ -196,6 +197,16 @@ def _slot_owner(slots: dict, team_id: str, role: str) -> str | None:
     return (slots.get(team_id) or {}).get(role)
 
 
+def _build_monitor(store):
+    """按 YL_EBPF_EVENTS 启用监测层；未配置时返回 None，默认对局行为不变。"""
+    from .ebpf_monitor.integration import build_monitor
+
+    path = os.environ.get("YL_EBPF_EVENTS", "")
+    if not path:
+        return None
+    return build_monitor(store, path)
+
+
 def _slot_matches(ident, slots: dict) -> bool:
     """认领记录是否仍与真实槽位一致（防跨局残留与弃赛后残留）。"""
     if not ident.team_id or not ident.role:
@@ -235,6 +246,7 @@ class AgentMatch:
         self.match_id = self.out.name if self.out else str(seed)
         self._closed = False
         self.store = EventStore(self.out / "events.jsonl" if self.out else None)
+        self.ebpf_monitor = _build_monitor(self.store)
         self.st = build_state(cfg, seed, n_teams, self.store)
         self.hold: dict[str, int] = {}
         self.ended: tuple[str, str] | None = None
@@ -298,6 +310,35 @@ class AgentMatch:
         return self.tool_gateway.health() if self.tool_gateway else {
             "ok": False, "verifiedEligible": False, "reasons": ["tool_gateway_not_configured"]}
 
+    # ---------------- eBPF 监测层接入 ----------------
+    def _target_container(self, instance_id: str) -> str:
+        """挑战实例对应的容器 id，用于解析容器 cgroup。"""
+        runner = getattr(self.tool_gateway, "runner", None)
+        target_runner = getattr(runner, "target_runner", None)
+        targets = getattr(target_runner, "targets", None) or {}
+        return str(getattr(targets.get(instance_id), "container_id", "") or "")
+
+    def _monitor_register_tool(self, ident, request: dict, binding: dict) -> None:
+        """把本次工具执行的容器 cgroup 注册进归因表，让内核事件能回指到 Agent。"""
+        monitor = self.ebpf_monitor
+        if monitor is None:
+            return
+        container_id = self._target_container(str(binding.get("instanceId") or ""))
+        monitor.register(
+            request_id=str(binding.get("attemptId") or request.get("attemptId") or ""),
+            agent_id=ident.agent_id, team_id=ident.team_id or "",
+            action="tool_execute", tool=str(request.get("toolId") or ""),
+            cgroup_id=monitor.cgroup_for(container_id))
+
+    def _monitor_pump(self, tick: int) -> None:
+        """把上个窗口新增的内核事件转成告警；事件文件不可读不应拦住对局推进。"""
+        if self.ebpf_monitor is None:
+            return
+        try:
+            self.ebpf_monitor.pump(tick)
+        except OSError as exc:
+            self.st.log("EBPF_PUMP_FAILED", {"error": repr(exc)})
+
     def tool_submit(self, ident, request: dict) -> dict:
         if not self.tool_gateway:
             return {"ok": False, "code": "503_TOOL_GATEWAY"}
@@ -338,6 +379,7 @@ class AgentMatch:
                                                "agentId": ident.agent_id,
                                                "teamId": ident.team_id,
                                                **({"targetId": verified_target} if verified_target else {})})
+            self._monitor_register_tool(ident, request, binding)
             if self.execution_mode == "verified":
                 binding["result"] = result
                 result = _redact_expected(result)
@@ -575,6 +617,7 @@ class AgentMatch:
         if self._closed:
             return
         self._closed = True
+        self._monitor_pump(self.st.tick)   # 收尾：把关闭前最后一个窗口的告警落盘
         self._clear_slots("match_closed")
         try:
             self.challenge_service.close()
@@ -878,6 +921,7 @@ class AgentMatch:
             return {"ok": False, "code": "409_PLAYBOOK_NOT_FROZEN",
                     "hint": "作战书审核冻结后才能推进时辰"}
         st = self.st
+        self._monitor_pump(st.tick)
         _settle(st)
         self._release_dead_slots()
         _reset_tick_state(st)

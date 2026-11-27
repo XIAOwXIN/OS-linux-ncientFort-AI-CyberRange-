@@ -40,6 +40,7 @@ EventStore.emit(type="EBPF_ANOMALY" | "EBPF_SYSCALL_SUMMARY")
 | `engine/ebpf_monitor/reader.py` | ring buffer / 文件 / 内存读取抽象 |
 | `engine/ebpf_monitor/alerts.py` | 告警上报到现有事件流 |
 | `engine/ebpf_monitor/collector.py` | 串联读取、归因、聚合、检测、上报 |
+| `engine/ebpf_monitor/integration.py` | 接入 `AgentMatch`：cgroup 反查、上下文注册、按时辰 pump 到对局事件流 |
 | `engine/ebpf_monitor/__main__.py` | 离线运行入口 |
 
 ## 2. 采集维度
@@ -88,14 +89,34 @@ EventStore.emit(type="EBPF_ANOMALY" | "EBPF_SYSCALL_SUMMARY")
 
 ## 4. 与现有系统集成
 
-监测层不直接依赖裁判核心，只通过 `EventStore.emit()` 接入：
+`engine/ebpf_monitor/integration.py` 已把监测层接进 `AgentMatch`，默认关闭、按环境变量开启：
+
+```bash
+# 指向加载器写出的事件 JSONL（bpf/loader.py 的 ring buffer 落盘文件）
+export YL_EBPF_EVENTS=runs/ebpf/kernel-events.jsonl
+```
+
+开启后对局内自动发生四件事，`engine/webapp.py` 与裁判核心无需改动：
+
+| 时机 | 动作 |
+|---|---|
+| `AgentMatch.__init__()` | `_build_monitor()` 读 `YL_EBPF_EVENTS`：未配置返回 `None`，监测层整体不启用 |
+| `AgentMatch.tool_submit()` 工具执行后 | 解析目标容器 cgroup id，注册 `SemanticContext(request_id=attemptId, agent_id, team_id, tool)` |
+| `AgentMatch.tick()` 推进时辰前 | `MatchMonitor.pump()` 增量读取新事件，转成 `EBPF_ANOMALY` / `EBPF_SYSCALL_SUMMARY` 写入该局 `events.jsonl` |
+| `AgentMatch.close()` | 收尾 pump 一次，确保最后一个窗口的告警落盘 |
+
+归因键是容器 cgroup：`bpf_get_current_cgroup_id()` 的返回值等于容器 cgroup 目录的 inode，`resolve_cgroup_id()` 从 `/sys/fs/cgroup` 反查。解析失败时不注册上下文——宁可没有告警，也不把内核事件挂到无关 Agent 头上。
+
+事件读取用 `TailFileReader` 记录字节偏移，只消费新增的完整行；用 `FileEventReader` 反复重读整份文件会重复告警。
+
+需要单独复用时也可以直接用底层接口：
 
 ```python
 from engine.ebpf_monitor.collector import Collector
 from engine.ebpf_monitor.models import SemanticContext
-from engine.ebpf_monitor.reader import FileEventReader
+from engine.ebpf_monitor.reader import TailFileReader
 
-collector = Collector(reader=FileEventReader("runs/ebpf/events.jsonl"), sink=event_store)
+collector = Collector(reader=TailFileReader("runs/ebpf/kernel-events.jsonl"), sink=event_store)
 collector.register_context(SemanticContext(
     request_id="req-1", agent_id="agent-1", team_id="t001",
     prompt="find flag", action="rpc", tool="curl", pid=123, cgroup_id=456,
@@ -107,7 +128,7 @@ alerts = collector.process(tick=current_tick)
 
 - 只记录告警，不影响判罚；
 - 将 `severity=high` 告警映射为扣分或 generation 轮换；
-- 在管理台展示告警与因果链。
+- 观战大屏已内置最小展示：`EBPF_ANOMALY` 行整行高亮，点击展开中文因果链（提示词 → 行动 → 工具 → 进程/线程 → 系统调用 → 目标），事件流与类型标签均不出现英文。`EBPF_SYSCALL_SUMMARY` 以「内核调用」标签展示聚合计数。
 
 ## 5. 部署
 
@@ -175,10 +196,12 @@ python -m unittest discover -s tests/ebpf_monitor -t . -q
 - Shell、敏感文件、越权删除、逻辑死循环规则
 - 滑动窗口聚合
 - 端到端采集与上报
+- 接入主流程：告警落进对局事件流、增量消费不重复告警、开关默认关闭
 
 ## 7. 已知限制
 
-- 当前仓库未包含真实 eBPF 加载器（依赖 libbpf skeleton），需在 Linux 环境补齐。
+- 真实 eBPF 加载器（`bpf/loader.py`）尚未实现；当前接入点读取的是加载器应写出的事件 JSONL，`YL_EBPF_EVENTS` 未配置时监测层整体关闭。
+- 容器 cgroup 反查只在 Linux 宿主有效；Windows / 无法反查的环境不注册归因上下文，因此不会产生告警（不做按时间窗口的猜测归因）。
 - uprobes 截获 HTTPS 明文属于进阶要求，本期未实现。
 - `allowed_cgroups` 默认为空，真实运行需由加载器写入目标 cgroup id。
 - 告警进入裁判链路前，需要根据赛事规则做白名单和阈值调参，避免误判。
@@ -189,19 +212,20 @@ python -m unittest discover -s tests/ebpf_monitor -t . -q
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 监测层单测 | `python -m unittest discover -s tests/ebpf_monitor -t . -q` | 17/17 通过（含 fixture 端到端） |
+| 监测层单测 | `python -m unittest discover -s tests/ebpf_monitor -t . -q` | 27/27 通过（含 fixture 端到端与主流程接入） |
 | BPF 源码静态检查 | `python tools/ebpf/check_bpf_source.py` | PASS，9 handlers / 8 sections |
 | **BPF 真实编译** | `bash bpf/build.sh`（WSL clang-16） | **PASS，45 KB .o，8 tracepoint sections** |
 | BPF 目标文件校验 | `sh tools/ebpf/verify_bpf_object.sh` | PASS，3 maps + license 完整 |
 | 用户态性能评估 | `python tools/ebpf/bench_monitor.py --events 50000 --rounds 3` | 约 15.3 万事件/秒 |
-| 主线回归 | `python -m unittest discover -s tests -q` | 547 用例，2 errors（环境相关） |
+| 主线回归 | `python -m unittest discover -s tests -q` | 561 用例，5 errors（环境相关，与本次无关） |
 
 ### 环境相关失败说明
 
-以下两个用例在干净基线上同样失败，与本次新增代码无关：
+以下用例在干净基线上同样失败（已用 `git stash` 暂存 `engine/agent.py` 后复现），与本次新增代码无关：
 
-- `test_awd_p1_api.test_round_advance_writes_new_values_to_team_flag_files`：依赖运行中的 AWD 服务。
-- `test_rebuilt_images_hardened.test_all_rebuilt_services_start_hardened`：依赖本地已构建的 Docker 镜像。
+- `test_agent_api.test_full_agent_flow`：`POST /agent/action` 在 10s 内无响应，本机环境超时。
+- `test_awd_p1_api` 三个 `test_round_advance_*`：依赖运行中的 AWD 服务。
+- `test_rebuilt_images_hardened.test_all_rebuilt_services_start_hardened`：依赖本地已构建的 Docker 镜像，`docker image inspect` 超时。
 
 ### 待补齐项
 

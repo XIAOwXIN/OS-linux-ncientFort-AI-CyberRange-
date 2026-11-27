@@ -543,6 +543,39 @@ a.btn {
 .ev.fam-collab { border-left-color: var(--fam-collab); }
 .ev.fam-system { border-left-color: var(--fam-system); }
 
+/* 内核告警：整行高亮，点击展开因果链 */
+.ev-alert {
+  border-left-color: var(--danger);
+  background: rgba(224, 90, 90, 0.12);
+}
+.ev-alert:hover { background: rgba(224, 90, 90, 0.2); }
+.ev-alert .txt { color: var(--text); }
+.ev-alert .tag { color: var(--danger); }
+.ev[data-chain-seq] { cursor: pointer; }
+.ev-toggle { margin-left: 4px; color: var(--danger); }
+
+.ev-chain {
+  margin: 2px 8px 8px 54px;
+  padding: 7px 10px 8px;
+  border-left: 2px solid var(--danger);
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.ev-chain-title {
+  margin-bottom: 4px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--danger);
+}
+.ev-chain ol {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+.ev-chain li::marker { font-family: var(--mono); font-size: 10px; color: var(--danger); }
+
 .feed-empty { padding: 30px 16px; color: var(--muted); text-align: center; font-size: 12px; line-height: 1.8; }
 
 .jump-latest {

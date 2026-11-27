@@ -41,6 +41,37 @@ class FileEventReader:
         return events
 
 
+class TailFileReader:
+    """增量读取 JSONL：只返回上次读取之后新增的完整行。
+
+    对局内会按每个时辰调用一次 read()，用 FileEventReader 会把整份文件
+    反复重读并重复告警，因此真实接入必须记录读取偏移。
+    """
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self._offset = 0
+
+    def read(self) -> list[SyscallEvent]:
+        if not self.path.is_file():
+            return []
+        events: list[SyscallEvent] = []
+        with self.path.open("rb") as handle:
+            handle.seek(self._offset)
+            for raw in handle:
+                if not raw.endswith(b"\n"):
+                    break          # 半行：等加载器写完再读，避免解析截断的 JSON
+                self._offset += len(raw)
+                line = raw.decode("utf-8", errors="ignore").strip()
+                if not line:
+                    continue
+                try:
+                    events.append(parse_syscall_event(json.loads(line)))
+                except (json.JSONDecodeError, TypeError, ValueError):
+                    continue
+        return events
+
+
 class MemoryEventReader:
     """内存队列 reader，供 collector 测试。"""
 

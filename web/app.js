@@ -41,6 +41,7 @@
     INTEL_EXTRACTED: "res",
     INTENT_SUBMITTED: "collab", QUOTA_GRANTED: "collab", QUOTA_DENIED: "collab",
     CONFLICT: "collab", TEAM_MSG: "collab",
+    EBPF_ANOMALY: "system", EBPF_SYSCALL_SUMMARY: "system",
   };
   const FAMILIES = [
     ["all", "全部"], ["search", "搜"], ["covert", "潜"], ["attack", "打"], ["breach", "拆"],
@@ -71,7 +72,40 @@
     QUOTA_GRANTED: "配额", QUOTA_DENIED: "欠额", CONFLICT: "撞车",
     AUTH_DENIED: "越权", PRECOND_FAILED: "前置", TICK_STARTED: "时辰",
     TICK_ENDED: "结算", MATCH_STARTED: "开局", MATCH_ENDED: "终局",
+    EBPF_ANOMALY: "内控告警", EBPF_SYSCALL_SUMMARY: "内核调用",
   };
+  /* 内核异常类型 → 中文，前端不出现英文枚举 */
+  const ANOMALY_LABEL = {
+    UNEXPECTED_SHELL: "意外启动命令行",
+    SENSITIVE_FILE_ACCESS: "读取敏感文件",
+    OUT_OF_WORKSPACE_DELETE: "越权删除",
+    LOGIC_LOOP_RESOURCE_WASTE: "逻辑死循环空耗",
+  };
+  /* 因果链条目 → 中文前缀；链路由 engine/ebpf_monitor/detectors.py 生成 */
+  const CHAIN_PREFIX = [
+    ["prompt: ", "提示词"], ["tool: ", "工具"],
+    ["pid/tid ", "进程/线程"], ["object: ", "目标"],
+  ];
+  const CHAIN_ACTION_LABEL = { tool_execute: "执行工具", rpc: "远程调用" };
+  function chainItem(raw) {
+    const text = String(raw ?? "").trim();
+    if (!text) return "";
+    if (text === "unattributed kernel event") return "未归因的内核事件";
+    if (text.startsWith("action: ")) {
+      const value = text.slice("action: ".length);
+      return `行动：${escapeHtml(CHAIN_ACTION_LABEL[value] || value)}`;
+    }
+    for (const [prefix, label] of CHAIN_PREFIX) {
+      if (text.startsWith(prefix)) {
+        return `${label}：${escapeHtml(text.slice(prefix.length))}`;
+      }
+    }
+    if (text.startsWith("/")) return `目标：${escapeHtml(text)}`;
+    if (/^[\d.]+:\d+$/.test(text) || /^[0-9a-fA-F:]+:\d+$/.test(text)) {
+      return `网络：${escapeHtml(text)}`;
+    }
+    return `系统调用：${escapeHtml(text)}`;
+  }
   const MODE_LABEL = { loot: "掠夺物资", raze: "焚毁", extract: "窃取情报", seize: "接管据点" };
   const ACTION_LABEL = { raid: "袭扰", breach: "破防", raze: "焚毁" };
   /* 城堡类据点的模块 = 国家城防部位：把防护组件映射到可见的城墙结构 */
@@ -115,6 +149,7 @@
     replayMs: 0, replaySince: null,
     pulse: new Set(), lastResTick: {},
     focusTeam: null, analyzerPoint: null,
+    expanded: new Set(),   // 已展开因果链的告警 seq，重绘时保留展开状态
   };
 
   /* ---------------- 启动 ---------------- */
@@ -202,6 +237,7 @@
     app.river = payload.river || [];
     app.lastResTick = {};
     app.events = [];
+    app.expanded = new Set();
     app.fam = new Set();
     app.pointFilter = null;
     app.analyzerPoint = null;
@@ -1397,11 +1433,19 @@
     const fam = FAMILY[ev.type] || "system";
     const team = ev.team_id ? app.teams[ev.team_id] : null;
     const dot = team ? team.hex : "#55636f";
-    return `<div class="ev fam-${fam}">
+    const chain = ev.type === "EBPF_ANOMALY" ? (ev.payload?.cause_chain || []) : [];
+    const open = chain.length > 0 && app.expanded.has(ev.seq);
+    const cls = `ev fam-${fam}${chain.length ? " ev-alert" : ""}${open ? " open" : ""}`;
+    const row = `<div class="${cls}"${chain.length ? ` data-chain-seq="${ev.seq}"` : ""}>
       <time class="ev-time" title="该事件进入前端回放的时刻">${formatReplay(ev.replayMs)}</time>
       <span class="dot" style="--c:${dot}"></span>
       <span class="txt">${describe(ev)}</span>
-      <span class="tag">${TYPE_LABEL[ev.type] || ev.type}</span>
+      <span class="tag">${TYPE_LABEL[ev.type] || "其他事件"}${chain.length ? `<span class="ev-toggle">${open ? "▾" : "▸"}</span>` : ""}</span>
+    </div>`;
+    if (!chain.length) return row;
+    return row + `<div class="ev-chain" data-chain="${ev.seq}"${open ? "" : " hidden"}>
+      <div class="ev-chain-title">因果链</div>
+      <ol>${chain.map((item) => `<li>${chainItem(item)}</li>`).join("")}</ol>
     </div>`;
   }
 
@@ -1487,7 +1531,20 @@
           : p.reason === "last_team" ? " · 最后一队" : "";
         return `对局结束 · 冠军 <b>${champ?.name || "-"}</b>${why}`;
       }
-      default: return escapeHtml(ev.type);
+      case "EBPF_ANOMALY": {
+        const label = ANOMALY_LABEL[p.anomaly_type] || "内核异常";
+        const level = p.severity === "high" ? "高危" : p.severity === "medium" ? "中危" : "";
+        const target = p.object_path || (p.ip ? `${p.ip}${p.port ? ":" + p.port : ""}` : "");
+        return `<span class="bad">${label}</span>${level ? ` · ${level}` : ""}`
+          + ` · <span class="k">${escapeHtml(p.syscall || "")}</span>`
+          + `${target ? ` · ${escapeHtml(target)}` : ""}`
+          + `${p.comm ? ` · ${escapeHtml(p.comm)}` : ""}`;
+      }
+      case "EBPF_SYSCALL_SUMMARY":
+        return `内核调用 ${p.total_events || 0} 条 · 读 ${p.file_reads || 0}`
+          + ` · 写 ${p.file_writes || 0} · 网络 ${p.network_calls || 0}`
+          + ` · 起进程 ${p.shell_starts || 0}`;
+      default: return escapeHtml(TYPE_LABEL[ev.type] || "其他事件");
     }
   }
 
@@ -1608,6 +1665,18 @@
       $("jump-latest").hidden = true;
       const feed = $("feed");
       feed.scrollTop = feed.scrollHeight;
+    });
+    $("feed").addEventListener("click", (e) => {
+      const row = e.target.closest(".ev[data-chain-seq]");
+      if (!row) return;
+      const feed = $("feed");
+      const seq = Number(row.dataset.chainSeq);
+      const box = feed.querySelector(`.ev-chain[data-chain="${seq}"]`);
+      if (!box) return;
+      box.hidden = !box.hidden;
+      row.classList.toggle("open", !box.hidden);
+      if (box.hidden) app.expanded.delete(seq);
+      else app.expanded.add(seq);
     });
     $("feed").addEventListener("scroll", () => {
       const feed = $("feed");
