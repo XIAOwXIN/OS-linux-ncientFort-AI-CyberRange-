@@ -1,5 +1,4 @@
 """营垒鏖战 Agent 决策核心：基于战场快照计算本时辰行动序列。"""
-import json
 
 def snap():
     from agentlib import read

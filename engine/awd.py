@@ -1,6 +1,6 @@
 """AWD P1：flag 轮换、broker 掩码与提交计分。
 
-设计要点（见 docs/AWD方案C详细设计.md §2/§3）：
+设计要点：
 - 每队一套靶场栈（由 awd_stack 编排），flag 值按「队伍 × 轮次」轮换。
 - broker 掩码：只把「该队已解锁层」的 flag 写进 agent_flags.json，
   未解锁层缺失 → broker 404 → 服务回退本地静态值（故必须配合网络层掩码）。
@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import json
-import secrets
 import threading
 import time
 import uuid

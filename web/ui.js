@@ -2,11 +2,31 @@
 (() => {
   "use strict";
 
-  // 前后端分离部署时改为后端公网地址；本地同源部署保持空字符串。
-  window.YL_API_BASE = window.YL_API_BASE
-    || (typeof location !== "undefined" && ["37m1rwwlqy9hm8wngb9.traesite.cn", "xiaoxin.traesite.cn"].includes(location.hostname)
-      ? "https://influenced-antique-said-subsequently.trycloudflare.com"
-      : "");
+  // 后端地址解析顺序：window.YL_API_BASE > URL 参数 ?api= > localStorage > 站点默认 > 同源。
+  // 前后端分离部署时用站点默认值；本地/隧道同源部署保持空字符串。
+  const REMOTE_DEFAULT_API = "https://recognized-running-marker-pointing.trycloudflare.com";
+  const REMOTE_HOSTS = ["37m1rwwlqy9hm8wngb9.traesite.cn", "xiaoxin.traesite.cn"];
+
+  function resolveApiBase() {
+    if (window.YL_API_BASE) return window.YL_API_BASE;
+    const trim = (v) => String(v || "").trim().replace(/\/+$/, "");
+    try {
+      const fromQuery = trim(new URLSearchParams(location.search).get("api"));
+      if (fromQuery) {
+        // 记住一次，后续同站访问无需再带参数
+        try { localStorage.setItem("YL_API_BASE", fromQuery); } catch (e) { /* 隐私模式忽略 */ }
+        return fromQuery;
+      }
+      const saved = trim(localStorage.getItem("YL_API_BASE"));
+      if (saved) return saved;
+    } catch (e) { /* 无 location / 被禁用时退到默认值 */ }
+    if (typeof location !== "undefined" && REMOTE_HOSTS.includes(location.hostname)) {
+      return REMOTE_DEFAULT_API;
+    }
+    return "";
+  }
+
+  window.YL_API_BASE = resolveApiBase();
 
   function apiUrl(path) {
     if (/^https?:\/\//i.test(path)) return path;

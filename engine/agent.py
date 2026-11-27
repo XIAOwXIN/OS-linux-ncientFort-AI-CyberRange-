@@ -15,9 +15,10 @@ from pathlib import Path
 
 from . import rules, security
 from .actions import BREACH_SKILLS, COST, ROLE, _validate_before_charge, perform
+from .actions import apply_verified_capture as perform_verified_capture
 from .bots import Bot
 from .engine import (
-    _ranking, _reset_quota, _reset_tick_state, _settle, _victory,
+    _ranking, _reset_tick_state, _settle, _victory,
 )
 from .events import EventStore
 from .quota import IdempotencyConflict, QuotaLedger
@@ -202,6 +203,15 @@ def _slot_matches(ident, slots: dict) -> bool:
     return _slot_owner(slots, ident.team_id, ident.role) == ident.agent_id
 
 
+def _redact_expected(result: dict) -> dict:
+    """verified 回执下发给 Agent 前抹掉裁判期望值；期望值只能存在于服务端证据链。"""
+    out = dict(result)
+    receipt = out.get("receipt")
+    if isinstance(receipt, dict):
+        out["receipt"] = {k: v for k, v in receipt.items() if k != "expectedValue"}
+    return {k: v for k, v in out.items() if k != "expectedValue"}
+
+
 class AgentMatch:
     """步进式对局：真实 Agent 提交行动替代 Bot，逐时辰结算。
 
@@ -248,6 +258,7 @@ class AgentMatch:
         self.generations = GenerationRegistry()
         self.challenge_bindings: dict[str, dict] = {}
         self.tool_gateway = None
+        self._applied_rewards: dict[str, dict] = {}
         self.playbook_mode = "disabled"
         self.playbook_phase = "disabled"
         self.playbook_match_id = ""
@@ -318,13 +329,18 @@ class AgentMatch:
             return {"ok": False, "code": "409_GENERATION",
                     "hint": "generation 与当前绑定的代次不一致"}
         try:
+            # verified：目标由目录声明（targetId），Agent 只能选地图点 pointId，不能选靶机
+            verified_target = (self.catalog.get(binding["challengeId"]).get("targetId")
+                               if self.execution_mode == "verified" and self.catalog else None)
             result = self.tool_gateway.submit({**request, **binding,
                                                "matchId": self.match_id,
                                                "stageId": "FINAL",
                                                "agentId": ident.agent_id,
-                                               "teamId": ident.team_id})
+                                               "teamId": ident.team_id,
+                                               **({"targetId": verified_target} if verified_target else {})})
             if self.execution_mode == "verified":
                 binding["result"] = result
+                result = _redact_expected(result)
             return result
         except PermissionError:
             return {"ok": False, "code": "403_TOOL_POLICY"}
@@ -386,8 +402,22 @@ class AgentMatch:
             "pointId": point_id,
             "stages": list(challenge["stages"]),
         }
+        # verified 真实裁判：期望值由服务端在绑定时解析并冻结在绑定里，Agent 无法影响
+        flag_id = str(challenge.get("flagId") or "")
+        if self.execution_mode == "verified" and flag_id:
+            expected = self.resolve_expected_value(reservation.team_id, flag_id)
+            binding["expectedFlagId"] = flag_id
+            if expected:
+                binding["expectedValue"] = expected
         self.challenge_bindings[attempt_id] = binding
         if self.tool_gateway is not None:
+            targets = list(challenge.get("allowedTargets") or [])
+            verified_target = challenge.get("targetId") if self.execution_mode == "verified" else None
+            if verified_target:
+                # verified：靶机由目录固定，策略只放行这一个目标；pointId 是地图点不是靶机
+                targets = [str(verified_target)]
+            elif not targets:
+                targets = [point_id]
             self.tool_gateway.policy.policies[attempt_id] = {
                 # 请求方身份（单 Agent 模式下是认领整队的那个 Agent）
                 "agentId": owner_agent_id or reservation.agent_id,
@@ -395,7 +425,7 @@ class AgentMatch:
                 "instanceId": instance["instanceId"],
                 "generation": instance["generation"],
                 "allowedTools": list(challenge.get("allowedTools") or []),
-                "allowedTargets": list(challenge.get("allowedTargets") or [point_id]),
+                "allowedTargets": targets,
                 "maxCalls": int(challenge.get("maxCalls", 0)),
                 "maxOutputBytes": int(challenge.get("maxOutputBytes", 0)),
                 "maxWallTimeMs": int(challenge.get("maxWallTimeMs", 0)),
@@ -413,7 +443,53 @@ class AgentMatch:
                                         "instanceId": instance["instanceId"],
                                         "generation": instance["generation"]},
                     team_id=reservation.team_id, agent_id=reservation.agent_id)
-        return {"ok": True, "code": "OK", "challenge": dict(binding)}
+        # 期望值只留在服务端绑定里，不得回给 Agent
+        return {"ok": True, "code": "OK",
+                "challenge": {k: v for k, v in binding.items() if k != "expectedValue"}}
+
+    def resolve_expected_value(self, team_id: str, flag_id: str) -> str | None:
+        """verified 裁判期望值来源：默认读取 AWD 控制面为该队当前轮种植的 flag。
+
+        返回 None 表示服务端无法确定期望值，此时裁判不会 PASS（captured_value_missing）。
+        """
+        from . import awd
+        try:
+            rows = awd.STORE.flag_view(team_id)
+        except Exception:
+            return None
+        for row in rows:
+            if row.get("flagId") == flag_id:
+                return str(row.get("value") or "") or None
+        return None
+
+    def apply_verified_reward(self, receipt: dict, reward: dict) -> dict:
+        """RewardLedger 发奖后的沙盘映射：积分 + 据点占领，按 rewardId 幂等。
+
+        只在 verified 模式下由可信网关回调；pointId 取自服务端绑定，flag 取目录声明。
+        """
+        if self.execution_mode != "verified":
+            return {"ok": False, "code": "409_MODE"}
+        reward_id = str(reward.get("rewardId") or "")
+        if not reward_id:
+            return {"ok": False, "code": "400_NO_REWARD"}
+        if reward_id in self._applied_rewards:
+            return {"ok": True, "idempotent": True, **self._applied_rewards[reward_id]}
+        binding = self.challenge_bindings.get(str(receipt.get("attemptId") or "")) or {}
+        point_id = str(binding.get("pointId") or receipt.get("pointId") or "")
+        flag_id = str(binding.get("expectedFlagId") or receipt.get("expectedFlagId") or "")
+        team = self.st.teams.get(str(receipt.get("teamId") or ""))
+        if team is None or not point_id:
+            outcome = {"ok": False, "code": "404_CONTEXT", "pointId": point_id}
+            self._applied_rewards[reward_id] = outcome
+            return outcome
+        challenge = self.catalog.get(binding["challengeId"]) if self.catalog and binding.get("challengeId") else {}
+        score = float((challenge or {}).get("score") or (self.cfg.get("verified") or {}).get("captureScore", 0))
+        outcome = perform_verified_capture(self.st, team, point_id=point_id,
+                                           receipt_id=str(receipt.get("receiptId") or ""),
+                                           reward_id=reward_id, flag_id=flag_id, score=score)
+        outcome["ok"] = True
+        self._applied_rewards[reward_id] = outcome
+        return outcome
 
     def bind_challenge_for(self, ident, attempt_id: str, challenge_id: str,
                            point_id: str = "") -> dict:
@@ -495,6 +571,7 @@ class AgentMatch:
                     continue
                 if target.team_id == owned["teamId"]:
                     targets.destroy(instance_id)
+        self._close_gateway()
         if self._closed:
             return
         self._closed = True
@@ -503,6 +580,16 @@ class AgentMatch:
             self.challenge_service.close()
         finally:
             self.store.close()
+
+    def _close_gateway(self) -> None:
+        """释放 verified 网关持有的证据/回执/奖励 SQLite；simulation 网关无资源可释放。"""
+        gateway = self.tool_gateway
+        closer = getattr(gateway, "close", None)
+        if gateway is not None and callable(closer):
+            try:
+                closer()
+            except Exception as exc:
+                self.st.log("GATEWAY_CLOSE_FAILED", {"error": repr(exc)})
 
     def set_playbook_state(self, mode: str, phase: str) -> None:
         self.playbook_mode = mode
@@ -738,7 +825,7 @@ class AgentMatch:
             result = self.challenge_bindings[attempt_id].get("result", {})
             return {"ok": True, "code": "OK", "challenge": {
                 "attemptId": attempt_id, "state": result.get("receipt", {}).get("decision", "PENDING"),
-                "execution": result}}
+                "execution": _redact_expected(result)}}
         job = self.challenge_service.poll_attempt(attempt_id)
         if not job:
             return {"ok": False, "code": "409_NOT_STARTED"}
@@ -868,8 +955,11 @@ class AgentMatch:
             "challengeCatalog": ({"version": self.catalog.version,
                                    "challenges": self.catalog.ids()}
                                   if self.catalog else None),
-            "challengeBindings": [dict(binding)
+            "challengeBindings": [{k: v for k, v in dict(binding).items()
+                                   if k not in ("expectedValue", "result")}
                                   for binding in self.challenge_bindings.values()],
+            "verifiedRewards": [{"rewardId": rid, **{k: v for k, v in row.items() if k != "ok"}}
+                                for rid, row in self._applied_rewards.items()],
             "challenges": [self.challenge_service.poll_attempt(row["attemptId"])
                            for row in self.quota.views()
                            if row["state"] in ("RUNNING", "PASS", "FAIL", "FAILED", "REFUNDED")

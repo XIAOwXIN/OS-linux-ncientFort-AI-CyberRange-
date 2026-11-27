@@ -48,8 +48,6 @@ class TestExecuteOrder(unittest.TestCase):
         不会向大城邻居扩张，因此真实对局里通常以 max_ticks 收场。
         这里直接验证机制本体：打穿 p00 后连续 hold_ticks 即判 capital 胜。
         """
-        from engine import rules
-
         cfg = config.load()
         st = E.build_state(cfg, 4477, 2, None)
         cap = st.points["p00"]

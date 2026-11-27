@@ -83,11 +83,33 @@ def configure_match_execution(match) -> None:
         if VERIFIED_GATEWAY_FACTORY is None:
             raise ValueError("503_VERIFIED_RUNTIME: trusted runtime factory required")
         gateway = VERIFIED_GATEWAY_FACTORY(match)
-        if not gateway or not gateway.health().get("verifiedEligible"):
+        if (not gateway or not gateway.health().get("verifiedEligible")
+                or not callable(getattr(gateway, "close", None))):
             raise ValueError("503_VERIFIED_RUNTIME: trusted runtime unavailable")
         match.configure_tool_gateway(gateway)
     elif TOOL_GATEWAY:
         match.configure_tool_gateway(TOOL_GATEWAY)
+
+
+def configure_verified_runtime(cfg: dict | None = None, runs_dir: Path | None = None):
+    """纯代码装配 verified 运行时工厂；返回 VerifiedRuntime 或 None（禁用时）。
+
+    工厂签名 factory(match) -> ToolGateway，由受信启动代码设置，配置与密钥不来自 Agent。
+    目标来自 config.verified.targets：{targetId, image(digest), container(可选), service(可选)}。
+    声明 container 的目标为 attach 模式（复用每队靶场栈里已在运行的容器，不另起容器）；
+    未声明的目标按 digest 启动独立容器。镜像必须固定 digest，否则拒绝装配。
+    """
+    cfg = cfg or {}
+    node = cfg.get("verified") or {}
+    if not node.get("enabled", False):
+        return None
+    from .verified_runtime import RuntimeSettings, VerifiedRuntime, stack_profiles
+    settings = RuntimeSettings.from_env(cfg, runs_dir)
+    profiles, images = stack_profiles(node.get("targets") or [])
+    runtime = VerifiedRuntime(settings, target_images=images, target_profiles=profiles)
+    global VERIFIED_GATEWAY_FACTORY
+    VERIFIED_GATEWAY_FACTORY = runtime.factory
+    return runtime
 
 
 def _admin_token() -> str:
@@ -1242,9 +1264,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "state": result})
             return
 
+        # ---------------- 推进时辰：仅限管理员 ----------------
+        # 时辰结算会同时改变四队资源、据点归属与胜负判定，参赛 Agent 不得触发，
+        # 否则任一队伍都能抢先刷回合。管理台走 /api/agent-match/tick（带就绪门禁），
+        # 这里保留同一动作的管理员直调路径，供管理脚本与本地演示使用。
+        if path == "/agent/tick":
+            if not self._require_admin():
+                return
+            m = AGENT_MATCH.get("match")
+            if not m:
+                self._json({"ok": False, "code": "404_MATCH",
+                            "hint": "尚无 Agent 对局，请先创建"}, 404)
+                return
+            self._json(m.tick())
+            return
+
         # ---------------- Agent 签名接口 ----------------
         if path in ("/agent/model/challenge", "/agent/model/verify", "/agent/claim",
-                    "/agent/action", "/agent/tick", "/agent/pause",
+                    "/agent/action", "/agent/pause",
                     "/agent/resume", "/agent/forfeit",
                     "/agent/challenge/reserve", "/agent/challenge/start",
                     "/agent/challenge/cancel", "/agent/challenge/poll",
@@ -1349,12 +1386,6 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(m.tool_cancel(ident, body.get("executionId", "")))
             return
-        if path == "/agent/tick":
-            if not m:
-                self._json({"error": "no agent match"}, 404)
-                return
-            self._json(m.tick())
-            return
         if path == "/agent/pause":
             ident.paused_until = time.time() + float(body.get("hours", 1)) * 3600
             self._json({"paused_until": ident.paused_until})
@@ -1392,6 +1423,12 @@ def serve(host: str = "127.0.0.1", port: int = 8123) -> None:
             cleanup_runs(keep, age)
         except (OSError, ValueError, TypeError):
             cleanup_runs()
+        global VERIFIED_GATEWAY_FACTORY
+        VERIFIED_GATEWAY_FACTORY = None
+        try:
+            configure_verified_runtime(config.load(), RUNS)
+        except (OSError, ValueError, TypeError, PermissionError) as exc:
+            _log("warn", "verified runtime not configured", error=str(exc))
         httpd = ThreadingHTTPServer((host, port), Handler)
         _log("info", "server started", host=host, port=port, version=VERSION,
              admin_auth=bool(_admin_token()))

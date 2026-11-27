@@ -62,7 +62,8 @@ class TestAgentAPI(unittest.TestCase):
                 raise
             return e.code, payload
 
-    def _signed(self, method: str, path: str, cred: dict, body: dict | None = None):
+    def _signed(self, method: str, path: str, cred: dict, body: dict | None = None,
+                ok: bool = True):
         ts = str(int(time.time()))
         nonce = secrets.token_hex(16)
         return self._req(method, path, body, {
@@ -71,7 +72,7 @@ class TestAgentAPI(unittest.TestCase):
             "X-Agent-Timestamp": ts,
             "X-Agent-Nonce": nonce,
             "X-Agent-Signature": _sign(cred["api_secret"], method, path, ts, nonce),
-        })
+        }, ok=ok)
 
     def _register(self) -> dict:
         status, cred = self._req("POST", "/agent/register", {
@@ -127,6 +128,28 @@ class TestAgentAPI(unittest.TestCase):
             snap = json.loads(resp.read().decode("utf-8"))
         self.assertIn("points", snap)
         self.assertIn("teams", snap)
+
+    def test_agent_tick_requires_admin(self):
+        """推进时辰是管理动作：无管理口令的 Agent 不能自行结算回合。"""
+        cred = self._register()
+        status, _ = self._req("POST", "/api/agent-match/start", {"seed": 7, "teams": 2})
+        self.assertEqual(status, 200)
+        match = webapp.AGENT_MATCH["match"]
+        before = match.st.tick
+
+        old = webapp.ADMIN_TOKEN
+        webapp.ADMIN_TOKEN = "secret-admin"
+        try:
+            status, _ = self._signed("POST", "/agent/tick", cred, {}, ok=False)
+            self.assertEqual(status, 401)
+            self.assertEqual(match.st.tick, before)
+
+            status, _ = self._req("POST", "/agent/tick", {},
+                                  {"X-Admin-Token": "secret-admin"})
+            self.assertEqual(status, 200)
+            self.assertEqual(match.st.tick, before + 1)
+        finally:
+            webapp.ADMIN_TOKEN = old
 
     def test_signed_endpoint_requires_signature(self):
         cred = self._register()

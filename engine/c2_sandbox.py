@@ -97,27 +97,28 @@ class FakeDockerClient:
 
 class DockerClient:
     command_timeout = 15
+    # docker CLI 输出为 UTF-8（容器名/挂载路径可能含中文）；显式指定编码，
+    # 否则 Windows 宿主会按本地代码页解码并抛 UnicodeDecodeError。
+    _run_kwargs = {"capture_output": True, "text": True, "encoding": "utf-8",
+                   "errors": "replace", "timeout": command_timeout}
 
     def run(self, spec: SandboxSpec) -> str:
-        completed = subprocess.run(spec.docker_args(), capture_output=True, text=True,
-                                   check=True, timeout=self.command_timeout)
+        completed = subprocess.run(spec.docker_args(), check=True, **self._run_kwargs)
         return completed.stdout.strip()
 
     def stop(self, container_id: str) -> None:
         subprocess.run(["docker", "stop", "--time", "1", container_id],
-                       capture_output=True, check=True, timeout=self.command_timeout)
+                       check=True, **self._run_kwargs)
 
     def remove(self, container_id: str) -> None:
-        completed = subprocess.run(["docker", "rm", "-f", container_id],
-                                   capture_output=True, text=True, timeout=self.command_timeout)
+        completed = subprocess.run(["docker", "rm", "-f", container_id], **self._run_kwargs)
         if completed.returncode != 0 and "no such container" not in (completed.stderr or "").lower():
             raise RuntimeError(completed.stderr.strip() or "container cleanup failed")
         if self.inspect(container_id)["state"] != "MISSING":
             raise RuntimeError("container removal not confirmed")
 
     def inspect(self, container_id: str) -> dict:
-        completed = subprocess.run(["docker", "inspect", container_id],
-                                   capture_output=True, text=True, timeout=self.command_timeout)
+        completed = subprocess.run(["docker", "inspect", container_id], **self._run_kwargs)
         if completed.returncode != 0:
             if "no such" in (completed.stderr or "").lower():
                 return {"state": "MISSING"}
@@ -131,7 +132,8 @@ class DockerClient:
                 output_bytes: int) -> dict:
         try:
             completed = subprocess.run(["docker", "exec", container_id, *command],
-                                       capture_output=True, text=True, timeout=timeout)
+                                       capture_output=True, text=True, encoding="utf-8",
+                                       errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired:
             try:
                 self.remove(container_id)
@@ -233,6 +235,22 @@ class TargetRunner:
         return SandboxSpec(image=image, container_name="target-" + instance_id,
                            command=list(_SHELL_IDLE), network_mode="bridge")
 
+    def _existing_container(self, target_id: str) -> str | None:
+        """attach 模式：目标由外部编排（每队靶场栈）提供，直接复用其运行中容器。"""
+        profile = self.target_profiles.get(target_id) or {}
+        if profile.get("attach") is not True:
+            return None
+        container = str(profile.get("container") or "")
+        if not container:
+            raise PermissionError("attach profile requires a running container")
+        try:
+            state = self.docker.inspect(container)["state"]
+        except KeyError:
+            state = "MISSING"
+        if state != "RUNNING":
+            raise RuntimeError("attached target is not running")
+        return container
+
     def create(self, team_id: str, instance_id: str, target_id: str,
                generation: int) -> dict:
         image = self.target_images.get(target_id)
@@ -245,6 +263,11 @@ class TargetRunner:
                 self.ensure_running(instance_id)
                 return self._view(existing)
             raise ValueError("target instance already exists")
+        attached = self._existing_container(target_id)
+        if attached:
+            target = _Target(instance_id, team_id, target_id, image, generation, attached)
+            self.targets[instance_id] = target
+            return self._view(target)
         container_id = self.docker.run(self._spec(target_id, instance_id))
         target = _Target(instance_id, team_id, target_id, image, generation, container_id)
         self.targets[instance_id] = target
@@ -262,8 +285,16 @@ class TargetRunner:
             target.valid = False
             raise RuntimeError("target is not running or has been invalidated")
 
+    def _attached(self, target: _Target) -> bool:
+        return (self.target_profiles.get(target.target_id) or {}).get("attach") is True
+
     def reset(self, instance_id: str, generation: int) -> dict:
         target = self._require(instance_id)
+        if self._attached(target):
+            # 外部编排的靶场不在此重建：代次仍递增以撤销旧能力，容器由编排层负责
+            target.generation = generation
+            target.valid = True
+            return self._view(target)
         target.valid = False
         self._cleanup(target.container_id)
         target.container_id = self.docker.run(self._spec(target.target_id, instance_id))
@@ -280,7 +311,8 @@ class TargetRunner:
     def destroy(self, instance_id: str) -> bool:
         target = self._require(instance_id)
         target.valid = False
-        self._cleanup(target.container_id)
+        if not self._attached(target):
+            self._cleanup(target.container_id)
         del self.targets[instance_id]
         return True
 

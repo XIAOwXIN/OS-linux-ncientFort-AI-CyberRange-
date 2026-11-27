@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -453,19 +452,68 @@ def _write_manifest(stacks: list[dict]) -> None:
     os.replace(name, WORK / "stacks.json")
 
 
-def _check_full_memory() -> int:
+def _docker_memory() -> int | None:
+    """读取 Docker 可用总内存（字节）；不可读时返回 None（测试/mock 环境）。"""
     try:
         proc = subprocess.run(["docker", "info", "--format", "{{json .MemTotal}}"],
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace")
         if proc.returncode:
-            raise ValueError(proc.stderr.strip() or "docker info failed")
+            return None
         memory = json.loads(proc.stdout)
-        if type(memory) is not int or memory < 16 * 1024**3:
-            raise ValueError(f"MemTotal={memory!r}; full stack requires at least 16 GiB")
-        return memory
-    except (OSError, ValueError) as exc:
-        raise RuntimeError(f"full stack memory gate: {exc}") from exc
+        return memory if type(memory) is int and memory > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def memory_requirement(service_count: int, teams: int = 1, cfg: dict | None = None) -> int:
+    """按「服务数 × 单服务内存预算 × 队伍数 × 安全系数」计算所需内存。
+
+    取代硬编码的 16 GiB：110 服务 × 128 MiB ≈ 13.75 GiB + 宿主预留 ≈ 14.3 GiB，
+    与原先 16 GiB 全栈门槛同量级且由服务数算出；切片（如 6 服务）只需约 1.25 GiB，
+    可在 7.41 GiB 的本机上真实启动验收。系数可通过 config.awd 调整。
+    """
+    cfg = cfg if cfg is not None else _awd_cfg()
+    if service_count < 0 or teams < 1:
+        raise ValueError("service_count must be >=0 and teams >=1")
+    per = int(cfg.get("memory_per_service_mb", 128)) * 1024 * 1024
+    factor = float(cfg.get("memory_safety_factor", 1.0))
+    ceil_mb = int(cfg.get("memory_reserve_mb", 512)) * 1024 * 1024  # 宿主/dockerd 预留
+    return int(service_count * teams * per * factor) + ceil_mb
+
+
+def _check_memory(service_count: int, teams: int = 1, *, label: str = "",
+                  strict: bool = False) -> int | None:
+    """在任何目录/清单/compose 操作之前校验内存门禁。
+
+    Docker 内存不可读时：full/strict 模式拒绝（安全失败），slice 模式放行
+    （无 docker info 的纯编排单测不应被阻断）。
+    """
+    required = memory_requirement(service_count, teams)
+    available = _docker_memory()
+    if available is None:
+        if strict or label == "full":
+            raise RuntimeError("memory gate: cannot read Docker MemTotal")
+        return None
+    if available < required:
+        raise RuntimeError(
+            f"memory gate{(' ' + label) if label else ''}: MemTotal={available} "
+            f"({available / 1024**3:.2f} GiB) < required={required} "
+            f"({required / 1024**3:.2f} GiB) for {service_count} services x {teams} teams")
+    return available
+
+
+def _check_full_memory() -> int:
+    """兼容旧调用：全量服务数（ShadowNet compose 110）的门禁。"""
+    services = len(_all_compose_services())
+    return _check_memory(services, 1, label="full stack")
+
+
+def _all_compose_services() -> list[str]:
+    """解析 ShadowNet compose 的全部服务名（不启动容器）。"""
+    import re
+    text = (SHADOWNET / "docker-compose.yml").read_text(encoding="utf-8")
+    return list(dict.fromkeys(re.findall(r"(?m)^  ([A-Za-z0-9_.-]+):\s*$", text)))
 
 
 def _checked_compose(stack: dict, *args: str) -> subprocess.CompletedProcess:
@@ -482,11 +530,13 @@ def up(teams: int | None = None, build: bool = True, services: list[str] | None 
     manifest = WORK / "stacks.json"
     if manifest.exists():
         raise RuntimeError("existing manifest; run down successfully before up")
-    if mode == "full":
-        _check_full_memory()
     teams = int(config.load()["match"]["teams"]) if teams is None else teams
     if teams < 1:
         raise ValueError("teams must be positive")
+    # 内存门禁按「实际请求服务数 × 队伍数」计算，在任何目录/清单/compose 操作之前执行。
+    # full（svcs=[]）用 compose 全部服务数；slice 用显式请求数。
+    gate_services = len(_all_compose_services()) if mode == "full" else len(svcs)
+    _check_memory(gate_services, teams, label=mode)
     repo = SHADOWNET
     if not (repo / "docker-compose.yml").exists():
         raise FileNotFoundError(f"ShadowNet repo not found: {repo}")
@@ -634,11 +684,12 @@ def rebuild(team_id: str, build: bool = True) -> dict:
             or stack.get("mode") not in {"full", "slice"}
             or (stack["mode"] == "full") != (not svcs)):
         return {"ok": False, "code": "MISSING_SAVED_SERVICES", "teamId": team_id}
-    if stack["mode"] == "full":
-        try:
-            _check_full_memory()
-        except RuntimeError as exc:
-            return {"ok": False, "code": "MEMORY_GATE", "error": str(exc)}
+    # 同样按服务数门禁：full 用全部服务，slice 用保存的请求服务数
+    gate_services = len(_all_compose_services()) if stack["mode"] == "full" else len(svcs)
+    try:
+        _check_memory(gate_services, 1, label=stack["mode"])
+    except RuntimeError as exc:
+        return {"ok": False, "code": "MEMORY_GATE", "error": str(exc)}
     args = ["up", "-d"] + (["--build"] if build else [])
     try:
         _remove_attacker(stack)

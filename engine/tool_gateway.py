@@ -5,10 +5,7 @@ import json
 import secrets
 import subprocess
 import threading
-import time
 from pathlib import Path
-
-from .c2_sandbox import SandboxSpec
 
 
 class ToolCatalog:
@@ -221,6 +218,8 @@ class ToolGateway:
         self.collector = collector
         self.verifier = verifier
         self.reward_ledger = reward_ledger
+        # 可信回调：奖励发放后由网关调用，供沙盘做积分/占点映射；只能由受信装配代码设置
+        self.reward_hook = None
         if mode == "verified" and reward_ledger and verifier:
             reward_ledger.receipt_validator = verifier.validate_receipt
         self._idempotency: dict[str, tuple[str, dict]] = {}
@@ -285,7 +284,7 @@ class ToolGateway:
         status = execution.get("state")
         context = {key: request.get(key) for key in
                    ("matchId", "attemptId", "agentId", "teamId", "instanceId", "generation",
-                    "challengeId", "challengeVersion", "stageId")}
+                    "challengeId", "challengeVersion", "stageId", "pointId", "expectedFlagId")}
         # expectedValue 是裁判判定依据，必须与证据同上下文传递，否则
         # 验证器无法区分「取到了正确 flag」和「取到了任意值」。
         if request.get("expectedValue"):
@@ -307,6 +306,10 @@ class ToolGateway:
             reward = self.reward_ledger.settle(
                 receipt, idempotency_key="reward:" + str(request["idempotencyKey"]),
                 principal=self.verifier.verifier_id)
+            # 账本已入账（REWARD_GRANTED）才触发沙盘映射；重复 settle 返回同一 rewardId，
+            # 沙盘侧按 rewardId 幂等，不会重复计分/占点。
+            if reward.get("amount") and callable(self.reward_hook):
+                self.reward_hook(receipt, reward)
         return {**execution, "receipt": receipt, "reward": reward}
 
     def _execution_owner(self, execution_id: str) -> dict:

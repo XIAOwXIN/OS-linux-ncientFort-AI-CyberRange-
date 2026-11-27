@@ -47,6 +47,10 @@ class AgentClient:
             h = self._sign(method, path)
         elif bearer and self.cred:
             h["Authorization"] = f"Bearer {self.cred['api_token']}"
+        admin = os.environ.get("YL_ADMIN_TOKEN")
+        if admin:
+            # 本示例由管理员在本机驱动：推进时辰属于管理动作，需带管理口令
+            h["X-Admin-Token"] = admin
         data = json.dumps(body or {}).encode()
         r = urllib.request.Request(self.base + path, data=data, headers=h, method=method)
         try:

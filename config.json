@@ -279,6 +279,22 @@
     "attacker_command": ["sleep", "infinity"],
     "attacker_primary_network": "entry",
     "slice_services": ["flag-broker", "l1-portal", "l1-jump", "l1-sso", "l1-sso-docs", "l1-decoy"],
+    "memory_per_service_mb": 128,
+    "memory_safety_factor": 1.0,
+    "memory_reserve_mb": 512,
     "vault_flags": ["flag82", "flag83", "flag84", "flag85", "flag86", "flag87", "flag88", "flag89", "flag90"]
+  },
+  "verified": {
+    "enabled": true,
+    "collectorId": "collector-main",
+    "verifierId": "verifier-main",
+    "targets": [
+      {
+        "targetId": "t001-portal",
+        "image": "yl-awd-t001-l1-portal@sha256:5b1661c7a4fe4347b95a7ddf2e2f5b4a5a658f319a0502b408b60cd7842eb127",
+        "container": "yl-awd-t001-l1-portal-1",
+        "kind": "service"
+      }
+    ]
   }
 }

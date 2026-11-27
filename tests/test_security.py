@@ -1,5 +1,4 @@
 """安全模块：签名、防重放与限流。"""
-import time
 import unittest
 
 from engine import security

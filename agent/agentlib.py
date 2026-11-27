@@ -1,4 +1,4 @@
-import hmac, hashlib, time, secrets, json, urllib.request, urllib.error
+import hmac, hashlib, time, secrets, json, os, urllib.request, urllib.error
 
 BASE = "http://127.0.0.1:8123"
 TOKEN = "hec4QHm2JtgkB1NSNVxhRX1Unk3_qL9w"
@@ -11,6 +11,10 @@ def sign(secret, method, path, ts, nonce):
 
 def headers(method, path, signed=True):
     h = {"Content-Type": "application/json"}
+    admin = os.environ.get("YL_ADMIN_TOKEN")
+    if admin:
+        # 本机交互脚本由管理员驱动：推进时辰属于管理动作，需带管理口令
+        h["X-Admin-Token"] = admin
     if signed:
         ts = str(int(time.time())); nonce = secrets.token_hex(16)
         h.update({

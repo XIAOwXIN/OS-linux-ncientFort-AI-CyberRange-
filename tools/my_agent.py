@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import sys
 import time
@@ -37,6 +38,10 @@ class Agent:
 
     def _headers(self, method: str, path: str) -> dict:
         h = {"Content-Type": "application/json"}
+        admin = os.environ.get("YL_ADMIN_TOKEN")
+        if admin:
+            # 本脚本由管理员在本机驱动：推进时辰属于管理动作，需带管理口令
+            h["X-Admin-Token"] = admin
         if not self.token:
             return h
         ts = str(int(time.time()))

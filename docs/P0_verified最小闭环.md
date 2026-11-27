@@ -1,6 +1,6 @@
 # P0 verified 最小闭环
 
-本次实现是单进程、单阶段挑战的代码级最小闭环，不代表生产靶场上线，也没有进行真实 Docker 容器验收。默认仍为 simulation，模拟游戏动作与模拟挑战结果不属于可信裁判结果。
+本次实现是单阶段挑战的可信裁判最小闭环，已在真实 Docker 上完成工具执行、取旗采集、签名裁判与计分验证，但不代表公网生产靶场上线或安全认证完成。默认仍为 simulation，模拟游戏动作与模拟挑战结果不属于可信裁判结果。
 
 ## 模式与入口
 
@@ -23,7 +23,7 @@ DockerToolRunner 使用 TargetRunner 的目标登记和 DockerRunner 的 Docker 
 3. `/agent/challenge/start` 在 verified 下只启动授权，不进入固定 PASS 的模拟 worker。
 4. `/agent/challenge/rpc` 校验归属、代次及启动状态；服务端覆盖 match、team、agent、challenge、stage 上下文。
 5. 隔离工具执行结果写入服务端证据库；成功执行后由 ProtectedCollector 独立采集目标状态并签名。
-6. TrustedVerifier 验证采集签名、上下文、当前代次和成功执行证据。目标状态必须明确为 `sample: "pass"`，失败为 `sample: "fail"`，缺失或未知为 PENDING。
+6. TrustedVerifier 验证采集签名、上下文、当前代次和成功执行证据。采集状态为 `sample: "pass"`/`"fail"` 时按布尔判定；声明 `expectedValue` 时必须由 `capturedValue` 精确相等才 PASS，缺失或未知为 PENDING。
 7. 配置 RewardLedger 时，由裁判签名回执驱动奖励；FINAL / PASS 才发放，FAIL / PENDING / TIMEOUT 不发放。可信网关为奖励账本连接回执验签回调。
 8. `/agent/challenge/poll` 返回 verified 回执与执行结果。相同 RPC 幂等键不重复执行；代次轮换后缓存请求同样拒绝。采集或裁判异常缓存失败结果，不重复执行已完成的工具。
 
@@ -39,14 +39,14 @@ verified 仅接受 `stages: ["FINAL"]` 的目录。多阶段推进尚未实现�
 
 ## 尚未完成与风险
 
-- 没有真实容器实测；测试用 FakeDockerClient 模拟 Docker API。
+- 工具执行与单阶段闭环已用真实 Docker 验证；自动化回归仍包含 FakeDockerClient 覆盖，完整公网生产隔离需单独验收。
 - 当前工具在目标容器内执行，未实现独立攻击容器与每队专用网络；默认 bridge 不是跨队网络隔离保证，不能作为公网生产安全边界。
-- Docker exec 的客户端超时不保证容器内进程终止；输出先由 subprocess 缓冲再截断，尚非严格的输出内存上限。
-- TargetRunner 默认目标命令和容器清理尚需生产生命周期适配；代次轮换只撤销能力，不自动重建真实目标。
+- Docker exec 的客户端超时会删除并确认所属目标容器；输出先由 subprocess 缓冲再截断，尚非严格的输出内存上限。
+- TargetRunner 支持服务镜像按 `use_image_cmd` 启动、常驻镜像启动、代次轮换重建与超时销毁；跨进程重启恢复仍需生产生命周期适配。
 - RPC 幂等缓存与 verified 绑定/结果在内存中，未实现进程重启恢复和跨进程恰好一次执行。执行器自身抛异常的未知执行状态也需生产恢复协议。
-- 当前默认裁判只支持受保护采集器输出的 pass/fail 判定协议，不是通用漏洞裁判；采集器实现的正确性必须单独验收。
+- 当前默认裁判支持受保护采集器的布尔 `sample` 协议与 `expectedValue`/`capturedValue` 精确值协议，但不是通用漏洞裁判；采集器实现的正确性必须单独验收。
 - RewardLedger 的兼容用法不强制验签，可信网关装配时才连接验签回调；不能把兼容账本接口直接暴露给参赛者。
-- 未实现 verified 奖励映射到游戏积分/据点占领、多阶段推进、生产持久化运行时工厂以及完整 UI 模式选择。
+- 默认工厂装配、verified 奖励映射沙盘积分/占点已在 `engine/verified_runtime.py` 落地；多阶段推进与完整 UI 模式选择仍不在当前单阶段闭环内。
 
 ## 回归方式
 

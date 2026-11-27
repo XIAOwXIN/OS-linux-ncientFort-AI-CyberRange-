@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from engine import config, rules
+from engine import config
 from engine.actions import perform
 from engine.engine import _reset_tick_state, _settle, _victory
 from engine.state import build_state

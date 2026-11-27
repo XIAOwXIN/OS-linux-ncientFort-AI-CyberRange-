@@ -228,6 +228,47 @@ def _score(st: MatchState, team: Team, category: str, delta: float, reason: str)
            team_id=team.id)
 
 
+def apply_verified_capture(st: MatchState, team: Team, *, point_id: str, receipt_id: str,
+                           reward_id: str | None, flag_id: str, score: float) -> dict:
+    """verified 裁判 PASS 后把奖励映射到沙盘：积分入账 + 据点占领。
+
+    只由可信网关在 RewardLedger 发奖后调用（非 Agent 请求路径）：
+    - 积分走 _score，受赛季日预算约束并产生 SCORE_APPLIED 审计事件；
+    - 据点：无主且未毁 → 直接占领（等价 build_outpost 的归属变更，但不扣配额/资源）；
+      有主或已毁 → 只计分，并在事件里注明 cause，不强行易主；
+      占点已达上限 → 只计分，记 cause=cap。
+    - 回执/奖励 ID 写进 POINT_STATE_CHANGED 与 VERIFIED_CAPTURE_APPLIED，供审计回放。
+    """
+    p = st.points.get(point_id)
+    outcome = {"scored": True, "captured": False, "pointId": point_id, "cause": ""}
+    if p is None:
+        outcome["cause"] = "unknown_point"
+    elif p.owner == team.id:
+        outcome["cause"] = "already_owned"
+    elif p.owner is not None:
+        outcome["cause"] = "owned_by_other"
+    elif p.durability <= 0:
+        outcome["cause"] = "ruined"
+    elif len(st.owned(team.id)) >= int(st.cfg["container"]["max_owned_per_team"]):
+        outcome["cause"] = "cap"
+    else:
+        _transfer(st, p, team.id, "verified_capture")
+        p.militia = 0
+        p.breached = False
+        team.ever_owned = True
+        p.durability = max(int(p.max_durability * 0.5), 50)
+        p.fortify = max(p.fortify, 1)
+        outcome["captured"] = True
+        outcome["cause"] = "verified_capture"
+    _score(st, team, "verified_capture", score, f"verified {flag_id} {point_id}")
+    st.log("VERIFIED_CAPTURE_APPLIED", {"pointId": point_id, "flagId": flag_id,
+                                         "receiptId": receipt_id, "rewardId": reward_id,
+                                         "score": score, "captured": outcome["captured"],
+                                         "cause": outcome["cause"]},
+           team_id=team.id)
+    return outcome
+
+
 def _attribution(st: MatchState, team: Team, point: Point, kind: str) -> bool:
     """归因判定：动作越张扬越容易被追溯，被归因则行动方扣分、防守方得分。"""
     cfg = st.cfg.get("attribution")

@@ -16,7 +16,6 @@ from pathlib import Path
 
 from engine import agent as agent_mod, config, webapp
 from engine.agent import attestation_answer
-from engine.challenge import ChallengeService
 from engine.playbook import PlaybookStore
 from engine.tool_gateway import ExecutionPolicy, InMemoryRunner, ToolCatalog, ToolGateway
 

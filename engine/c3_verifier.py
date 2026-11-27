@@ -5,6 +5,7 @@ import hmac
 import json
 import secrets
 import sqlite3
+import threading
 import time
 
 
@@ -19,7 +20,9 @@ def _digest(data: dict) -> str:
 class EvidenceStore:
     def __init__(self, path: str | None = None):
         self.rows: dict[str, dict] = {}
-        self.db = sqlite3.connect(path) if path else None
+        self._lock = threading.RLock()
+        # HTTP 多线程场景下写证据与裁判读取可能落在不同线程；连接需跨线程并加锁串行化
+        self.db = sqlite3.connect(path, check_same_thread=False) if path else None
         if self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS c3_evidence (evidence_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             self.db.commit()
@@ -30,16 +33,19 @@ class EvidenceStore:
         evidence_id = evidence.get("evidenceId") or "ev-" + secrets.token_hex(8)
         row = dict(evidence)
         row["evidenceId"] = evidence_id
-        self.rows[evidence_id] = row
-        if self.db:
-            self.db.execute("INSERT OR REPLACE INTO c3_evidence VALUES (?, ?)",
-                            (evidence_id, json.dumps(row, ensure_ascii=False)))
-            self.db.commit()
+        with self._lock:
+            self.rows[evidence_id] = row
+            if self.db:
+                self.db.execute("INSERT OR REPLACE INTO c3_evidence VALUES (?, ?)",
+                                (evidence_id, json.dumps(row, ensure_ascii=False)))
+                self.db.commit()
         return dict(row)
 
     def close(self) -> None:
-        if self.db:
-            self.db.close()
+        with self._lock:
+            if self.db:
+                self.db.close()
+                self.db = None
 
     def for_context(self, context: dict) -> list[dict]:
         return [dict(row) for row in self.rows.values()
@@ -101,7 +107,9 @@ class TrustedVerifier:
         self.current_generation = current_generation
         self.collector_keys = dict(collector_keys or {})
         self.receipts: dict[str, dict] = {}
-        self.receipt_db = sqlite3.connect(receipt_path) if receipt_path else None
+        self._lock = threading.RLock()
+        # 回执库同样跨线程写入（HTTP 线程 + 对局关闭线程），用锁串行化
+        self.receipt_db = sqlite3.connect(receipt_path, check_same_thread=False) if receipt_path else None
         if self.receipt_db:
             self.receipt_db.execute("CREATE TABLE IF NOT EXISTS c3_receipts (request_digest TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             self.receipt_db.commit()
@@ -161,16 +169,19 @@ class TrustedVerifier:
         receipt["receiptDigest"] = _digest(unsigned)
         receipt["signature"] = hmac.new(self.keys[self.verifier_id],
                                          _canonical(receipt), hashlib.sha256).hexdigest()
-        self.receipts[key] = receipt
-        if self.receipt_db:
-            self.receipt_db.execute("INSERT OR REPLACE INTO c3_receipts VALUES (?, ?)",
-                                    (key, json.dumps(receipt, ensure_ascii=False)))
-            self.receipt_db.commit()
+        with self._lock:
+            self.receipts[key] = receipt
+            if self.receipt_db:
+                self.receipt_db.execute("INSERT OR REPLACE INTO c3_receipts VALUES (?, ?)",
+                                        (key, json.dumps(receipt, ensure_ascii=False)))
+                self.receipt_db.commit()
         return dict(receipt)
 
     def close(self) -> None:
-        if self.receipt_db:
-            self.receipt_db.close()
+        with self._lock:
+            if self.receipt_db:
+                self.receipt_db.close()
+                self.receipt_db = None
 
     def _valid_collector(self, row: dict) -> bool:
         collector = ProtectedCollector(lambda request: {}, self.collector_keys,

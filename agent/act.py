@@ -1,4 +1,4 @@
-import sys, json
+import json
 from agentlib import call
 
 def act(skill, params=None, quiet=False):

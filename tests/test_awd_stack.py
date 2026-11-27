@@ -291,7 +291,10 @@ class TestAwdStack(unittest.TestCase):
         start.assert_not_called()
 
     def test_full_memory_gate_runs_before_any_mutation(self):
-        for memory in (16 * 1024**3 - 1, 0, "bad"):
+        # 门禁按服务数计算：用「所需内存 - 1」模拟不足，验证在任何变更之前拒绝
+        required = awd_stack.memory_requirement(
+            len(awd_stack._all_compose_services()), 1)
+        for memory in (required - 1, 0, "bad"):
             with self.subTest(memory=memory), \
                     mock.patch.object(awd_stack, "WORK", Path(self.tmp.name) / "absent"), \
                     mock.patch.object(awd_stack.subprocess, "run", return_value=mock.Mock(

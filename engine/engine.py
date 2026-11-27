@@ -5,8 +5,8 @@ import json
 import time
 from pathlib import Path
 
-from . import config, rules
-from .actions import COST, _drop_supply, _vault_shock, maybe_mount_vault, perform
+from . import rules
+from .actions import _drop_supply, _vault_shock, maybe_mount_vault, perform
 from .bots import Bot
 from .events import EventStore
 from .state import SPEC_KEY, MatchState, build_state

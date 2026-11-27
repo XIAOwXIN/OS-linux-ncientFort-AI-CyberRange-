@@ -4,14 +4,11 @@
 或拿到错误队伍的 flag，导致提交永远失败或误判计分。
 失败响应：检查 broker traces.json 结构与 _register_trace 注册时机。
 """
-import hashlib
-import hmac
 import json
 import secrets
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 import urllib.error
@@ -20,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, r"e:\大创")
 
-from engine import awd, webapp  # noqa: E402
+from engine import awd  # noqa: E402
 
 BROKER_IMAGE = "shadownet-slice-flag-broker:latest"
 

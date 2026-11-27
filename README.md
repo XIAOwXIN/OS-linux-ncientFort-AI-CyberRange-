@@ -2,7 +2,7 @@
 
 30 座据点、默认 4 支队伍（上限 4）同场。核心不是数值对撞，而是**谁先看清、谁敢伪装、谁能在情报衰减前做出决定**。
 
-> **项目状态**：当前交付为可运行的模拟沙盘与 Agent 接入原型，不是已经上线的真实网安比赛平台。规则 Bot 和真实 Agent 当前执行的是模拟动作；A3 的真实题目目录、平台托管工具、verified 裁判、作战书审核注入及云端靶场仍在建设。唯一中央目标为 `p00` 五星「大城池」；统一术语、阶段目标和 Agent 当前可用接口见 [`AGENT_TASK.md`](AGENT_TASK.md)。
+> **项目状态**：当前交付为可运行的信息不对称沙盘与 Agent 接入原型，不是外部赛事官方平台。规则 Bot 与真实 Agent 均可执行模拟动作；A3 挑战目录、平台托管工具、verified 可信裁判、作战书审核与本机 AWD 靶场均已接入，其中 verified 已在真实 Docker 上完成单阶段取旗/计分闭环。四队 L1 靶场栈已加固并稳定运行；96 服务全栈需按目标资源规划部署。唯一中央目标为 `p00` 五星「大城池」；统一术语、阶段目标和 Agent 当前可用接口见 [`AGENT_TASK.md`](AGENT_TASK.md)。
 
 - 纯标准库实现，无第三方运行依赖。
 - 同一 `seed + config + 行动序列` 完全可复现。
@@ -10,7 +10,7 @@
 
 ### P0 工具与可信裁判最小链路
 
-Agent 对局支持显式 `executionMode: "simulation" | "verified"`，默认保留 simulation。verified 仅支持单阶段 `FINAL` 挑战，必须由受信启动代码装配每局独立的隔离工具运行时、受保护采集器和可信裁判；未配置时拒绝，不回退内存模拟执行。已有 Agent RPC、启动及轮询路径接入该最小链路，但默认 CLI 尚未装配生产运行时，真实容器、网络隔离、超时回收与重启恢复仍未验收。配置方式、实际调用路径及风险见 [P0 verified 最小闭环](docs/P0_verified最小闭环.md)。
+Agent 对局支持显式 `executionMode: "simulation" | "verified"`，默认保留 simulation。verified 仅支持单阶段 `FINAL` 挑战。**受信启动代码通过 `engine/verified_runtime.py` 提供纯代码默认装配**（`serve()` 启动时按 `config.verified` 设置 `engine.webapp.VERIFIED_GATEWAY_FACTORY`）：每局独立的 `DockerRunner` + `TargetRunner` + `DockerToolRunner` + `EvidenceStore` + `ProtectedCollector` + `TrustedVerifier` + `RewardLedger`，发奖会映射到沙盘积分/占点。未设置工厂时拒绝开局，不回退内存模拟执行。已在真实 Docker 上完成开局/取旗/计分闭环验证；但多阶段推进、跨进程持久化恢复、密钥托管与生产安全认证仍未实现。配置方式、调用路径、实测证据与风险见 [P0 verified 最小闭环](docs/P0_verified最小闭环.md) 与 [后续六项验收证据](docs/后续六项验收证据.md)。
 
 ## 快速开始
 
@@ -36,7 +36,7 @@ python -m engine.cli verify --run runs/demo   # 复跑校验结果摘要
 - **清场**：其他队伍全部出局。
 - 达到 `ticks` 仍未分胜负时，按分数排名结算。
 
-大城接管通过 `vault` 的 `seize` 模式完成；必须先通过模拟攻坚阶段。真实漏洞利用、证据验证和云端环境当前不参与裁决。
+大城接管通过 `vault` 的 `seize` 模式完成；模拟模式按攻坚阶段判定，verified 单阶段 `FINAL` 则以真实工具执行和受信证据回执为裁决依据。
 
 ## 统一术语与阶段目标
 
@@ -45,7 +45,7 @@ python -m engine.cli verify --run runs/demo   # 复跑校验结果摘要
 - **配额**：每队每时辰 10 点 = 三角色各 2 点基础额度 + 公共池 4 点；单 Agent 模式下由同一 Agent 按 `params.roleContext` 记账，基础额度不够时可从公共池垫付；最小单位 0.5 点，不跨时辰累积。
 - **当前地图对象**：30 个据点，包含唯一 `p00` 五星大城；当前低星据点仍遵循模拟占领和产出规则。
 - **当前模拟攻坚**：阶段进度和 PASS/FAIL 由游戏数值与 `MatchState.rng` 裁决；不能视为真实 Web、Pwn、逆向或取证验证。
-- **目标平台阶段**：A1 Bot 回归、A2 五星大城模拟链已完成；A3 真实网安挑战目录已接入（异步预留/绑定/启动/轮询/取消与 generation 轮换）；B1-B3 作战书提交、审核、冻结与开赛门禁已接入；A4/A5 所有权及临时靶场迁移、A6/A7 判罚补齐、C1-C4 托管工具与生产部署仍需实现或验收。阶段详情以 `AGENT_TASK.md` 和 A3 契约为准。
+- **目标平台阶段**：A1 Bot 回归、A2 五星大城模拟链已完成；A3 真实网安挑战目录已接入（异步预留/绑定/启动/轮询/取消与 generation 轮换）；B1-B3 作战书提交、审核、冻结与开赛门禁已接入；C1-C4 工具网关、容器生命周期、可信采集/裁判、奖励账本与默认工厂装配已落地并完成本机真实 Docker 验证。A4/A5 迁移与 A6/A7 判罚仍以目标规则推进；96 服务全栈与公网生产安全认证按部署资源规划执行。阶段详情以 `AGENT_TASK.md` 和 A3 契约为准。
 
 ## 目录
 
@@ -123,7 +123,7 @@ python -m unittest discover -s tests -v
 | POST | `/agent/challenge/poll` | 签名 | 轮询任务结果 |
 | POST | `/agent/challenge/cancel` | 签名 | 取消未完成任务并退款 |
 | POST | `/agent/challenge/rpc` | 签名 | 在绑定实例内提交工具调用（受代次与工具策略约束） |
-| POST | `/agent/tick` | 签名 | 结算本时辰并推进（需作战书已冻结） |
+| POST | `/agent/tick` | **仅管理员** | 结算本时辰并推进（Agent 调用返回 401；管理台用 `/api/agent-match/tick`） |
 | POST | `/agent/{pause,resume,forfeit}` | 签名 | 暂停 / 恢复 / 弃赛 |
 
 签名算法：`HMAC-SHA256(api_secret, METHOD + "\n" + PATH + "\n" + TS + "\n" + NONCE)`，请求头带 `X-Agent-Timestamp` / `X-Agent-Nonce` / `X-Agent-Signature` / `X-Trace-Id`；时间窗 120 秒、nonce 5 分钟防重放。
